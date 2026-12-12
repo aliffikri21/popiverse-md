@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>POPIVERSE: Kontroler Karakter</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Fredoka', sans-serif;
+            user-select: none;
+        }
+
+        body {
+            background-color: #8FD8F7;
+            background-image: url('bg.jpg');
+            background-size: cover;
+            background-position: center center;
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .card {
+            width: 100%;
+            max-width: 380px;
+            background: #FFFFFF;
+            border: 4px solid #2D3142;
+            border-radius: 32px;
+            padding: 24px;
+            box-shadow: 0 12px 0 #2D3142;
+            text-align: center;
+        }
+
+        h2 {
+            color: #FF5E7E;
+            font-size: 1.8rem;
+            margin-bottom: 6px;
+        }
+
+        p {
+            color: #5C6479;
+            font-size: 0.9rem;
+            margin-bottom: 18px;
+        }
+
+        /* Badge Identitas Kampus & Prodi */
+        .creator-badge {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: #F0F5FF;
+            border: 3px solid #2D3142;
+            border-radius: 20px;
+            padding: 10px 14px;
+            margin-bottom: 16px;
+            box-shadow: 0 4px 0 #2D3142;
+            text-align: left;
+        }
+
+        .creator-logo {
+            width: 46px;
+            height: 46px;
+            object-fit: contain;
+            flex-shrink: 0;
+            filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.08));
+        }
+
+        .creator-info {
+            display: flex;
+            flex-direction: column;
+            line-height: 1.25;
+        }
+
+        .creator-tag {
+            font-size: 0.68rem;
+            font-weight: 700;
+            color: #FF5E7E;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .creator-dept {
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #1E293B;
+        }
+
+        .creator-authors {
+            font-size: 0.78rem;
+            font-weight: 800;
+            color: #0250B3;
+            margin-top: 2px;
+        }
+
+        .creator-univ {
+            font-size: 0.74rem;
+            font-weight: 600;
+            color: #64748B;
+        }
+
+        /* Banner Credit Lengkap */
+        .credit-banner {
+            margin-top: 14px;
+            background: #FFFDF9;
+            border: 3px solid #2D3142;
+            border-radius: 18px;
+            padding: 10px 14px;
+            box-shadow: 0 4px 0 #2D3142;
+            text-align: center;
+        }
+
+        .credit-banner-title {
+            display: inline-block;
+            font-size: 0.7rem;
+            font-weight: 800;
+            color: #FF5E7E;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 4px;
+        }
+
+        .credit-banner-text {
+            font-size: 0.8rem;
+            color: #2D3142;
+            line-height: 1.35;
+            margin-bottom: 3px;
+        }
+
+        .credit-banner-text strong {
+            color: #0250B3;
+            font-weight: 800;
+        }
+
+        .credit-banner-sub {
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: #64748B;
+        }
+
+        input[type="text"] {
+            padding: 14px 16px;
+            border: 3px solid #2D3142;
+            border-radius: 16px;
+            font-size: 1.05rem;
+            font-weight: 700;
+            text-align: center;
+            margin-bottom: 16px;
+            background: #F9F9FB;
+        }
+
+        .color-picker {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 18px;
+        }
+
+        .color-dot {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            border: 3px solid #2D3142;
+            cursor: pointer;
+            transition: transform 0.15s;
+        }
+
+        .color-dot.selected {
+            transform: scale(1.22);
+            box-shadow: 0 4px 0 #2D3142;
+        }
+
+        .shape-selector {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .shape-btn {
+            flex: 1;
+            padding: 12px;
+            border: 3px solid #2D3142;
+            border-radius: 16px;
+            background: #F3F4F6;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .shape-btn.selected {
+            background: #FFE66D;
+            box-shadow: 0 4px 0 #2D3142;
+        }
+
+        .big-btn {
+            width: 100%;
+            padding: 16px;
+            border: 4px solid #2D3142;
+            border-radius: 20px;
+            font-size: 1.2rem;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 7px 0 #2D3142;
+            transition: transform 0.08s, box-shadow 0.08s;
+            margin-bottom: 12px;
+        }
+
+        .big-btn:active {
+            transform: translateY(6px);
+            box-shadow: 0 1px 0 #2D3142;
+        }
+
+        .btn-pink {
+            background: #FF6B9D;
+            color: #fff;
+        }
+
+        .btn-mint {
+            background: #4ECDC4;
+            color: #2D3142;
+        }
+
+        .btn-yellow {
+            background: #FFE66D;
+            color: #2D3142;
+        }
+
+        .btn-secondary {
+            background: #F1F5F9;
+            color: #475569;
+            font-size: 1rem;
+            padding: 13px;
+            margin-top: 4px;
+        }
+
+        /* Toast Notifikasi di HP */
+        .controller-toast {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-70px);
+            background: #2D3142;
+            color: #FFFFFF;
+            padding: 12px 22px;
+            border-radius: 99px;
+            font-size: 0.9rem;
+            font-weight: 700;
+            border: 3px solid #FFE66D;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+            opacity: 0;
+            pointer-events: none;
+            transition: transform 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.35s ease;
+            z-index: 9999;
+            text-align: center;
+            max-width: 90vw;
+            line-height: 1.35;
+        }
+
+        .controller-toast.show {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+        }
+
+        /* D-Pad Gerakan */
+        .dpad {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin: 16px 0;
+        }
+
+        .pad-btn {
+            padding: 16px 0;
+            font-size: 1.4rem;
+            background: #E0E7FF;
+            border: 3px solid #2D3142;
+            border-radius: 16px;
+            box-shadow: 0 5px 0 #2D3142;
+            cursor: pointer;
+        }
+
+        .pad-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 #2D3142;
+        }
+
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+
+<body>
+    <!-- Toast Popup Notifikasi -->
+    <div id="controller-toast" class="controller-toast"></div>
+
+    <!-- LAYAR 1: PEMBUATAN KARAKTER -->
+    <div class="card" id="setup-screen">
+        <!-- Logo & Branding Kampus & Credit Mahasiswa -->
+        <div class="creator-badge">
+            <img src="logo-teramedia.png" alt="Logo Teramedia Politeknik Dewantara" class="creator-logo">
+            <div class="creator-info">
+                <span class="creator-tag">✨ Karya Mahasiswa TRM</span>
+                <strong class="creator-dept">Prodi Teknologi Rekayasa Multimedia</strong>
+                <span class="creator-authors">👨‍💻 Apdal &amp; Alif Fikri</span>
+                <span class="creator-univ">Politeknik Dewantara</span>
+            </div>
+        </div>
+
+        <h2>🐣 Buat Jeli-mu!</h2>
+        <p>Karaktermu akan langsung muncul di layar TV pameran</p>
+
+        <input type="text" id="player-name" placeholder="Ketik Nama Lucumu..." maxlength="12">
+
+        <p style="margin-bottom:8px; font-weight:700;">Pilih Warna Jeli:</p>
+        <div class="color-picker" id="color-list">
+            <div class="color-dot selected" data-color="#FF6B9D" style="background:#FF6B9D;"></div>
+            <div class="color-dot" data-color="#4ECDC4" style="background:#4ECDC4;"></div>
+            <div class="color-dot" data-color="#FFE66D" style="background:#FFE66D;"></div>
+            <div class="color-dot" data-color="#A855F7" style="background:#A855F7;"></div>
+            <div class="color-dot" data-color="#FF9F1C" style="background:#FF9F1C;"></div>
+        </div>
+
+        <p style="margin-bottom:8px; font-weight:700;">Pilih Maskot:</p>
+        <div class="shape-selector" id="mascot-list" style="flex-wrap:wrap; gap:8px;">
+            <div class="shape-btn selected" data-mascot="ryuhi">🐉 Ryuhi</div>
+            <div class="shape-btn" data-mascot="milky">🐯 Milky</div>
+            <div class="shape-btn" data-mascot="mato">👽 Mato</div>
+            <div class="shape-btn" data-mascot="suro">🦈 Suro</div>
+            <div class="shape-btn" data-mascot="boyo">🐊 Boyo</div>
+        </div>
+
+        <button class="big-btn btn-pink" id="btn-join">🚀 LOMPAT KE PULAU!</button>
+
+        <!-- Banner Credit Mahasiswa di Bawah Form -->
+        <div class="credit-banner">
+            <span class="credit-banner-title">🎓 Tim Pengembang</span>
+            <p class="credit-banner-text">Karya Mahasiswa Program Studi Teknologi Rekayasa Multimedia: <strong>Apdal
+                    &amp; Alif Fikri</strong></p>
+            <span class="credit-banner-sub">Politeknik Dewantara</span>
+        </div>
+    </div>
+
+    <!-- LAYAR 2: GAMEPAD KONTROLER LIVE -->
+    <div class="card hidden" id="gamepad-screen">
+        <h2 id="display-name">Halo!</h2>
+        <p>Kendalikan karaktermu di layar utama sekarang!</p>
+
+        <div class="dpad">
+            <div></div>
+            <button class="pad-btn" onclick="move(0, -1.5)">⬆️</button>
+            <div></div>
+            <button class="pad-btn" onclick="move(-1.5, 0)">⬅️</button>
+            <button class="pad-btn" onclick="move(0, 1.5)">⬇️</button>
+            <button class="pad-btn" onclick="move(1.5, 0)">➡️</button>
+        </div>
+
+        <button class="big-btn btn-mint" id="btn-jump">🦘 LOMPAT TINGGI!</button>
+        <button class="big-btn btn-yellow" id="btn-dance">💃 GOYANG SPIN!</button>
+        <button class="big-btn btn-pink" id="btn-random-color">🌈 GANTI WARNA ACAK</button>
+        <button class="big-btn btn-secondary" id="btn-return-setup">🔄 Ganti / Input Ulang Karakter</button>
+
+        <!-- Banner Credit Mahasiswa di Bawah Gamepad -->
+        <div class="credit-banner" style="margin-top: 14px; margin-bottom: 0;">
+            <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 4px;">
+                <img src="logo-teramedia.png" alt="Logo Teramedia"
+                    style="width: 24px; height: 24px; object-fit: contain;">
+                <span class="credit-banner-title" style="margin-bottom: 0;">🎓 Kredit Karya</span>
+            </div>
+            <p class="credit-banner-text">Karya Mahasiswa Program Studi Teknologi Rekayasa Multimedia: <strong>Apdal
+                    &amp; Alif Fikri</strong></p>
+            <span class="credit-banner-sub">Politeknik Dewantara Palopo</span>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        let selectedColor = '#FF6B9D';
+        let selectedShape = 'sphere';
+
+        // Fungsi menampilkan Toast notifikasi di HP
+        let toastTimeout;
+        function showToast(message, duration = 3500) {
+            const toast = document.getElementById('controller-toast');
+            if (!toast) return;
+            toast.innerText = message;
+            toast.classList.add('show');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.remove('show');
+            }, duration);
+        }
+
+        // Fungsi mengembalikan halaman ke pembuatan karakter (Mode Pasif / Input Ulang)
+        function returnToSetup(reason = '') {
+            const gamepadScreen = document.getElementById('gamepad-screen');
+            const setupScreen = document.getElementById('setup-screen');
+
+            // Sembunyikan gamepad & tampilkan form buat karakter
+            gamepadScreen.classList.add('hidden');
+            setupScreen.classList.remove('hidden');
+
+            // Kosongkan nama & fokuskan kembali agar user bisa langsung input ulang
+            const nameInput = document.getElementById('player-name');
+            if (nameInput) {
+                nameInput.value = '';
+                nameInput.focus();
+            }
+
+            // Efek getar HP saat kembali
+            if (navigator.vibrate) {
+                navigator.vibrate([100, 50, 100]);
+            }
+
+            if (reason) {
+                showToast(reason);
+            }
+        }
+
+        // 1. Saat tombol Reset ditekan di Layar Utama / Host (Reset Total Karakter)
+        socket.on('all-players-cleared', () => {
+            const isCurrentlyInGame = !document.getElementById('gamepad-screen').classList.contains('hidden');
+            if (isCurrentlyInGame) {
+                returnToSetup('💥 Pulau telah direset oleh admin! Silakan buat karakter baru.');
+            }
+        });
+
+        // 2. Tombol manual dari HP untuk kembali ganti / input ulang karakter
+        document.getElementById('btn-return-setup').addEventListener('click', () => {
+            socket.emit('leave-island');
+            returnToSetup('Kamu telah keluar dari pulau. Silakan buat karakter baru!');
+        });
+
+        // =========================================================================
+        // SISTEM EFEK SUARA SENADA DI HP (C-MAJOR TOY-CORE PENTATONIC)
+        // =========================================================================
+        const MUSICAL_PITCH = {
+            C4: 261.63, D4: 293.66, E4: 329.63, G4: 392.00, A4: 440.00,
+            C5: 523.25, D5: 587.33, E5: 659.25, G5: 783.99, A5: 880.00,
+            C6: 1046.50, D6: 1174.66, E6: 1318.51, G6: 1567.98
+        };
+
+        let phoneAudioCtx = null;
+        let isPhoneMuted = false;
+
+        function getPhoneAudio() {
+            if (!phoneAudioCtx) {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtx) phoneAudioCtx = new AudioCtx();
+            }
+            if (phoneAudioCtx && phoneAudioCtx.state === 'suspended') {
+                phoneAudioCtx.resume().catch(() => {});
+            }
+            return phoneAudioCtx;
+        }
+
+        function playPhoneSfx(type) {
+            if (isPhoneMuted) return;
+            const ctx = getPhoneAudio();
+            if (!ctx) return;
+            try {
+                const now = ctx.currentTime;
+
+                if (type === 'jump') {
+                    // Boing senada persis dengan Layar Utama (G4 -> C5)
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(MUSICAL_PITCH.G4, now);
+                    osc.frequency.exponentialRampToValueAtTime(MUSICAL_PITCH.C5, now + 0.08);
+                    gain.gain.setValueAtTime(0.22, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.14);
+
+                } else if (type === 'dance') {
+                    // Trill putaran senada (C5 -> E5 -> G5 -> C6)
+                    const danceNotes = [MUSICAL_PITCH.C5, MUSICAL_PITCH.E5, MUSICAL_PITCH.G5, MUSICAL_PITCH.C6];
+                    danceNotes.forEach((freq, idx) => {
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, now + idx * 0.05);
+                        gain.gain.setValueAtTime(0.18, now + idx * 0.05);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.05 + 0.07);
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start(now + idx * 0.05);
+                        osc.stop(now + idx * 0.05 + 0.07);
+                    });
+
+                } else if (type === 'color') {
+                    // Pop warna ceria senada (E5 -> A5)
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(MUSICAL_PITCH.E5, now);
+                    osc.frequency.exponentialRampToValueAtTime(MUSICAL_PITCH.A5, now + 0.06);
+                    gain.gain.setValueAtTime(0.18, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.12);
+
+                } else if (type === 'join') {
+                    // Lonceng kristal C-Major arpeggio senada dengan respawn Layar Utama (C5 -> E5 -> G5 -> C6)
+                    const chimeNotes = [MUSICAL_PITCH.C5, MUSICAL_PITCH.E5, MUSICAL_PITCH.G5, MUSICAL_PITCH.C6];
+                    chimeNotes.forEach((freq, idx) => {
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, now + idx * 0.065);
+                        gain.gain.setValueAtTime(0.20, now + idx * 0.065);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.065 + 0.22);
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start(now + idx * 0.065);
+                        osc.stop(now + idx * 0.065 + 0.22);
+                    });
+
+                } else if (type === 'tap') {
+                    // Ketukan kayu lembut di nada G4 (392Hz)
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(MUSICAL_PITCH.G4, now);
+                    gain.gain.setValueAtTime(0.10, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.05);
+                }
+            } catch (e) {}
+        }
+
+        // Pilih Warna
+        document.querySelectorAll('.color-dot').forEach(dot => {
+            dot.addEventListener('click', () => {
+                document.querySelectorAll('.color-dot').forEach(d => d.classList.remove('selected'));
+                dot.classList.add('selected');
+                selectedColor = dot.dataset.color;
+                playPhoneSfx('color');
+            });
+        });
+
+        // Pilih Maskot
+        let selectedMascot = 'ryuhi';
+        document.querySelectorAll('#mascot-list .shape-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('#mascot-list .shape-btn').forEach(b => b.classList.remove('selected'));
+                btn.classList.add('selected');
+                selectedMascot = btn.dataset.mascot;
+                playPhoneSfx('color');
+            });
+        });
+
+        // Gabung ke Pulau 3D
+        document.getElementById('btn-join').addEventListener('click', () => {
+            playPhoneSfx('join');
+            const name = document.getElementById('player-name').value.trim() || 'Si Gemoy';
+            socket.emit('join-island', { name, color: selectedColor, shape: selectedShape, mascot: selectedMascot });
+
+            document.getElementById('display-name').innerText = `👾 ${name}`;
+            document.getElementById('setup-screen').classList.add('hidden');
+            document.getElementById('gamepad-screen').classList.remove('hidden');
+        });
+
+        socket.on('match-reset', () => {
+            window.location.reload();
+        });
+
+        // Aksi Tombol Gamepad
+        function move(dx, dz) {
+            playPhoneSfx('tap');
+            if (navigator.vibrate) navigator.vibrate(25); // Efek getar di HP
+            socket.emit('player-action', { type: 'move', dx, dz });
+        }
+
+        document.getElementById('btn-jump').addEventListener('click', () => {
+            playPhoneSfx('jump');
+            if (navigator.vibrate) navigator.vibrate(40);
+            socket.emit('player-action', { type: 'jump' });
+        });
+
+        document.getElementById('btn-dance').addEventListener('click', () => {
+            playPhoneSfx('dance');
+            if (navigator.vibrate) navigator.vibrate([30, 50, 30]);
+            socket.emit('player-action', { type: 'dance' });
+        });
+
+        document.getElementById('btn-random-color').addEventListener('click', () => {
+            playPhoneSfx('color');
+            const colors = ['#FF6B9D', '#4ECDC4', '#FFE66D', '#A855F7', '#FF9F1C', '#2EC4B6'];
+            const randomColor = colors[Math.floor(Math.random() * colors.length)];
+            socket.emit('player-action', { type: 'color', color: randomColor });
+        });
+    </script>
+</body>
+
+</html>

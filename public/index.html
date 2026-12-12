@@ -1,0 +1,3258 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>POPIVERSE: Layar Utama Pameran 3D</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="/mascots.js"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Fredoka', sans-serif;
+        }
+
+        body {
+            overflow: hidden;
+            background-color: #8FD8F7;
+            background-image: url('bg.jpg');
+            background-size: cover;
+            background-position: center 40%;
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        #canvas3d {
+            position: fixed;
+            inset: 0;
+            z-index: 1;
+        }
+
+        /* UI Overlay Lucu & Colorful (Claymorphism) */
+        .ui-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 10;
+            pointer-events: none;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 28px;
+        }
+
+        .toy-card {
+            pointer-events: auto;
+            background: #FFFDF9;
+            border: 4px solid #2D3142;
+            border-radius: 28px;
+            padding: 20px 26px;
+            box-shadow: 0 10px 0 #2D3142, 0 15px 25px rgba(0, 0, 0, 0.18);
+        }
+
+        .title-badge h1 {
+            font-size: 2.2rem;
+            color: #FF5E7E;
+            text-shadow: 2px 2px 0 #2D3142;
+            letter-spacing: 1px;
+            line-height: 1.1;
+        }
+
+        .title-badge p {
+            font-size: 0.95rem;
+            color: #5C6479;
+            margin-top: 4px;
+        }
+
+        .brand-container {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .brand-logo {
+            width: 64px;
+            height: 64px;
+            object-fit: contain;
+            filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.12));
+            flex-shrink: 0;
+        }
+
+        .brand-sub {
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #0250B3;
+            margin-top: 2px;
+        }
+
+        .player-pill {
+            display: inline-block;
+            margin-top: 10px;
+            background: #FFE66D;
+            border: 3px solid #2D3142;
+            padding: 6px 16px;
+            border-radius: 99px;
+            font-weight: 700;
+            color: #2D3142;
+        }
+
+        /* Kartu QR Code di Pojok Kanan */
+        .qr-card {
+            text-align: center;
+            width: 230px;
+        }
+
+        .qr-card h3 {
+            color: #2D3142;
+            font-size: 1.1rem;
+            margin-bottom: 8px;
+        }
+
+        .qr-box {
+            background: #fff;
+            border: 3px dashed #FF5E7E;
+            border-radius: 18px;
+            padding: 10px;
+            margin-bottom: 8px;
+        }
+
+        .qr-box img {
+            width: 100%;
+            border-radius: 8px;
+        }
+
+        .url-text {
+            font-size: 0.78rem;
+            color: #FF5E7E;
+            word-break: break-all;
+            font-weight: 700;
+        }
+
+        /* Tombol Simulasi Pengunjung untuk Testing di IDE */
+        .demo-btn {
+            margin-top: 12px;
+            width: 100%;
+            padding: 10px;
+            background: #4ECDC4;
+            color: #2D3142;
+            border: 3px solid #2D3142;
+            border-radius: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 4px 0 #2D3142;
+            transition: transform 0.1s;
+        }
+
+        .demo-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 #2D3142;
+        }
+
+        .btn-group-row {
+            display: flex;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .btn-group-row .demo-btn {
+            margin-top: 0;
+            flex: 1;
+            padding: 9px 4px;
+            font-size: 0.82rem;
+        }
+
+        .btn-spawn {
+            background: #4ECDC4;
+        }
+
+        .btn-reset-bots {
+            background: #FFE66D;
+            color: #2D3142;
+        }
+
+        .btn-reset-all {
+            background: #FF6B9D;
+            color: #FFFFFF;
+            font-size: 0.8rem;
+            padding: 8px 10px;
+            margin-top: 8px;
+        }
+
+        /* Notifikasi Lucu Saat Terpental / Respawn */
+        .game-toast {
+            position: fixed;
+            top: 28px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-30px);
+            background: #FFFDF9;
+            border: 3px solid #2D3142;
+            padding: 10px 24px;
+            border-radius: 99px;
+            font-weight: 700;
+            font-size: 1.05rem;
+            color: #FF5E7E;
+            box-shadow: 0 6px 0 #2D3142, 0 10px 20px rgba(0, 0, 0, 0.15);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275), transform 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 100;
+        }
+
+        .game-toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        /* Container Tombol & Popup Credit di Ujung Kiri Bawah */
+        .credit-container {
+            position: fixed;
+            bottom: 24px;
+            left: 24px;
+            z-index: 50;
+            pointer-events: auto;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 12px;
+        }
+
+        .btn-credit {
+            width: auto;
+            margin-top: 0;
+            padding: 10px 22px;
+            background: #FFE66D;
+            color: #2D3142;
+            border: 3px solid #2D3142;
+            border-radius: 99px;
+            font-size: 0.95rem;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 4px 0 #2D3142, 0 8px 15px rgba(0, 0, 0, 0.12);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: transform 0.15s, box-shadow 0.15s, background 0.15s;
+        }
+
+        .btn-credit:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 0 #2D3142, 0 10px 20px rgba(0, 0, 0, 0.16);
+            background: #FFF085;
+        }
+
+        .btn-credit:active {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 #2D3142;
+        }
+
+        .credit-popup {
+            display: none;
+            max-width: 380px;
+            padding: 18px 22px;
+            border-radius: 24px;
+            box-shadow: 0 8px 0 #2D3142, 0 16px 28px rgba(0, 0, 0, 0.2);
+            animation: creditPop 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .credit-popup.show {
+            display: block;
+        }
+
+        @keyframes creditPop {
+            from {
+                opacity: 0;
+                transform: translateY(15px) scale(0.92);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        .credit-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .credit-badge {
+            font-size: 0.82rem;
+            font-weight: 800;
+            color: #FF5E7E;
+            letter-spacing: 0.5px;
+            background: rgba(255, 94, 126, 0.12);
+            padding: 3px 10px;
+            border-radius: 99px;
+            border: 2px solid #FF5E7E;
+        }
+
+        .credit-close-btn {
+            background: none;
+            border: none;
+            font-size: 1.5rem;
+            font-weight: 900;
+            color: #2D3142;
+            cursor: pointer;
+            line-height: 1;
+            padding: 0 4px;
+            transition: transform 0.1s;
+        }
+
+        .credit-close-btn:hover {
+            transform: scale(1.2);
+            color: #FF5E7E;
+        }
+
+        .credit-main {
+            font-size: 0.92rem;
+            color: #5C6479;
+            font-weight: 600;
+            line-height: 1.45;
+            margin-bottom: 10px;
+        }
+
+        .credit-authors {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 8px;
+        }
+
+        .author-tag {
+            background: #4ECDC4;
+            color: #2D3142;
+            border: 2px solid #2D3142;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-weight: 800;
+            font-size: 0.92rem;
+            box-shadow: 0 2px 0 #2D3142;
+        }
+
+        .author-amp {
+            font-weight: 800;
+            color: #FF5E7E;
+            font-size: 1.1rem;
+        }
+
+        .credit-footer {
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: #0250B3;
+            margin-top: 8px;
+        }
+
+        .sound-toggle-btn {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            z-index: 999;
+            background: #FFE66D;
+            color: #2D3142;
+            border: 3px solid #2D3142;
+            border-radius: 50px;
+            padding: 10px 22px;
+            font-family: 'Fredoka', sans-serif;
+            font-size: 0.95rem;
+            font-weight: 800;
+            box-shadow: 0 4px 0 #2D3142, 0 8px 15px rgba(0, 0, 0, 0.12);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.25s ease;
+            animation: pulse-sound 2s infinite ease-in-out;
+        }
+
+        .sound-toggle-btn:hover {
+            transform: scale(1.06) translateY(-2px);
+            background: #FFD93D;
+            box-shadow: 0 6px 0 #2D3142, 0 10px 20px rgba(0, 0, 0, 0.16);
+        }
+
+        .sound-toggle-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #2D3142;
+        }
+
+        .sound-toggle-btn.active {
+            animation: none;
+            background: #4ECDC4;
+            color: #2D3142;
+            padding: 8px 20px;
+            font-size: 0.88rem;
+        }
+
+        .sound-toggle-btn.muted {
+            animation: none;
+            background: #E2E8F0;
+            color: #64748B;
+            padding: 8px 20px;
+            font-size: 0.88rem;
+        }
+
+        @keyframes pulse-sound {
+
+            0%,
+            100% {
+                transform: scale(1);
+            }
+
+            50% {
+                transform: scale(1.06);
+                box-shadow: 0 5px 0 #2D3142, 0 0 16px rgba(255, 230, 109, 0.7);
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <button id="btn-sound-toggle" class="sound-toggle-btn" title="Klik untuk mengaktifkan semua efek suara">
+        🔊 Aktifkan Suara Layar
+    </button>
+
+    <canvas id="canvas3d"></canvas>
+    <div id="game-toast" class="game-toast"></div>
+
+    <!-- Deathmatch Leaderboard -->
+    <div id="deathmatch-leaderboard" style="position:fixed; bottom:20px; left:50%; transform:translateX(-50%); z-index:25; background:rgba(255,255,255,0.92); backdrop-filter:blur(8px); border-radius:18px; padding:10px 18px; box-shadow:0 8px 24px rgba(0,0,0,0.18); border:3px solid #FF5E7E; min-width:260px; max-width:360px; pointer-events:none; font-family:'Fredoka',sans-serif;">
+        <div style="font-weight:800; font-size:0.95rem; color:#FF5E7E; text-align:center; margin-bottom:6px;">⚔️ DEATHMATCH • TARGET 3</div>
+        <div id="leaderboard-list" style="display:flex; flex-direction:column; gap:4px; font-size:0.88rem; color:#1E293B;"></div>
+    </div>
+
+    <!-- Modal Permainan Selesai -->
+    <div id="match-over-modal" style="display:none; position:fixed; inset:0; z-index:100; background:rgba(15,23,42,0.75); backdrop-filter:blur(6px); align-items:center; justify-content:center; font-family:'Fredoka',sans-serif;">
+        <div style="background:#FFFFFF; border-radius:28px; padding:32px 40px; text-align:center; max-width:420px; width:90%; box-shadow:0 20px 50px rgba(0,0,0,0.35); border:5px solid #FFD166;">
+            <div style="font-size:3.2rem; margin-bottom:8px;">🏆</div>
+            <h2 style="margin:0 0 8px; font-size:2rem; color:#FF5E7E;">PERMAINAN SELESAI!</h2>
+            <p id="match-winner-text" style="font-size:1.2rem; font-weight:700; color:#1E293B; margin:0 0 22px;">Pemenang: -</p>
+            <button id="btn-play-again" style="background:linear-gradient(135deg,#FF5E7E,#FF8FA3); color:#fff; border:none; border-radius:16px; padding:14px 28px; font-size:1.1rem; font-weight:700; cursor:pointer; box-shadow:0 6px 0 #D63858; font-family:inherit;">🔄 Main Lagi</button>
+        </div>
+    </div>
+
+    <div class="ui-overlay">
+        <div class="toy-card title-badge">
+            <div class="brand-container">
+                <img src="logo-teramedia.png" alt="Logo Teramedia Politeknik Dewantara" class="brand-logo">
+                <div>
+                    <h1>POPIVERSE 3D</h1>
+                    <p>Karya KADER TERAMEDIA</p>
+                    <p class="brand-sub">Politeknik Dewantara</p>
+                </div>
+            </div>
+            <div class="player-pill">👾 Pemain di Pulau: <span id="player-count">0</span></div>
+        </div>
+
+        <div class="toy-card qr-card">
+            <h3>📱 Scan & Masuk!</h3>
+            <div class="qr-box">
+                <img id="qr-img" src="" alt="QR Code Pameran">
+            </div>
+            <div class="url-text" id="join-url">Memuat alamat IP...</div>
+            <div class="btn-group-row">
+                <button class="demo-btn btn-spawn" id="btn-spawn-bot">🤖 + Tambah Bot</button>
+                <button class="demo-btn btn-reset-bots" id="btn-reset-bots">🧹 Reset Bot</button>
+            </div>
+            <button class="demo-btn btn-reset-all" id="btn-reset-all">💥 Reset Semua Karakter</button>
+        </div>
+    </div>
+
+    <!-- Button & Popup Credit di Ujung Kiri Bawah -->
+    <div class="credit-container">
+        <div class="toy-card credit-popup" id="credit-popup">
+            <div class="credit-header">
+                <span class="credit-badge">🎓 KREDIT TIM</span>
+                <button class="credit-close-btn" id="credit-close-btn" title="Tutup">&times;</button>
+            </div>
+            <div class="credit-content">
+                <p class="credit-main">
+                    Karya KADER TERAMEDIA:
+                </p>
+                <div class="credit-authors">
+                    <span class="author-tag">👤 Apdal</span>
+                    <span class="author-amp">&amp;</span>
+                    <span class="author-tag">👤 Alif Fikri</span>
+                </div>
+                <p class="credit-footer">Politeknik Dewantara Palopo</p>
+            </div>
+        </div>
+        <button class="demo-btn btn-credit" id="btn-credit">
+            <span>🎓</span> Credit
+        </button>
+    </div>
+
+    <script>
+        const socket = io();
+        const characters = {}; // Menyimpan objek 3D tiap pemain
+
+        // =========================================================================
+        // 1. SETUP DUNIA 3D COLORFUL (THREE.JS)
+        // =========================================================================
+        const canvas = document.getElementById('canvas3d');
+        const scene = new THREE.Scene();
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 16, 26.5);
+        camera.lookAt(0, -2.2, 0);
+
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+        // Pencahayaan Ceria & Cahaya Matahari Satu Arah dari Kanan Atas
+        const ambientLight = new THREE.HemisphereLight(0xffffff, 0xffd166, 0.85);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xfff8ee, 1.05);
+        dirLight.position.set(16, 26, 12); // Posisi awal dari kanan atas
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+
+        // Frustum luas agar bayangan tetap utuh saat sumber cahaya bergeser mengikuti gyro mouse
+        dirLight.shadow.camera.left = -19;
+        dirLight.shadow.camera.right = 19;
+        dirLight.shadow.camera.top = 19;
+        dirLight.shadow.camera.bottom = -19;
+        dirLight.shadow.camera.near = 1;
+        dirLight.shadow.camera.far = 85;
+        dirLight.shadow.bias = -0.0003;
+        dirLight.shadow.radius = 2.2; // Bayangan lembut realistis
+
+        scene.add(dirLight);
+        dirLight.target.position.set(0, 0, 0);
+        scene.add(dirLight.target);
+
+        // =========================================================================
+        // 2. MEMBUAT PULAU JELI & POHON MAINAN (TOY-CORE ENVIRONMENT)
+        // =========================================================================
+        const islandGroup = new THREE.Group();
+        scene.add(islandGroup);
+
+        // Fungsi akurat menghitung ketinggian permukaan pulau secara dinamis (mengikuti gyro & kemiringan)
+        function getIslandSurfaceY(x, z) {
+            if (!islandGroup) return 0;
+            return islandGroup.position.y
+                - (z - islandGroup.position.z) * Math.sin(islandGroup.rotation.x)
+                + (x - islandGroup.position.x) * Math.sin(islandGroup.rotation.z);
+        }
+
+        // =========================================================================
+        // PERMUKAAN PULAU HIJAU MINT BERSIH & HALUS
+        // =========================================================================
+        const grassGeo = new THREE.CylinderGeometry(12.5, 11.5, 1.7, 64);
+        const grassMat = new THREE.MeshStandardMaterial({
+            color: 0x56E39F,
+            roughness: 0.42,
+            metalness: 0.02
+        });
+        const grassMesh = new THREE.Mesh(grassGeo, grassMat);
+        grassMesh.position.y = -0.85;
+        grassMesh.receiveShadow = true;
+        islandGroup.add(grassMesh);
+
+
+        // Tanah Cokelat Karamel
+        const soilGeo = new THREE.CylinderGeometry(11.5, 8.2, 4.0, 64);
+        const soilMat = new THREE.MeshStandardMaterial({ color: 0xF4A261, roughness: 0.62, metalness: 0.02 });
+        const soilMesh = new THREE.Mesh(soilGeo, soilMat);
+        soilMesh.position.y = -3.7;
+        soilMesh.receiveShadow = true;
+        islandGroup.add(soilMesh);
+
+        // =========================================================================
+        // 2B. MODEL POHON PINUS KAYU DARI Tree_1.jpeg (NORDIC WOODEN TOY PINE TREE)
+        // =========================================================================
+
+        // =========================================================================
+        // 2B. TEKSTUR REALISTIS & BUMP MAP POHON DARI Tree_1.jpeg
+        // =========================================================================
+        const treeTexLoader = new THREE.TextureLoader();
+
+        // 1. Tekstur Daun Pinus (Foliage dari Tree_1.jpeg: Cat Hijau Pinus Nordic + Ulir Bubutan)
+        const pineFoliageDiff = treeTexLoader.load('tree_foliage_diffuse.jpg');
+        pineFoliageDiff.wrapS = THREE.RepeatWrapping;
+        pineFoliageDiff.wrapT = THREE.RepeatWrapping;
+        pineFoliageDiff.repeat.set(3, 1.5);
+
+        const pineFoliageBump = treeTexLoader.load('tree_foliage_bump.jpg');
+        pineFoliageBump.wrapS = THREE.RepeatWrapping;
+        pineFoliageBump.wrapT = THREE.RepeatWrapping;
+        pineFoliageBump.repeat.set(3, 1.5);
+
+        // 2. Tekstur Batang Kayu Beech Alami (Trunk dari Tree_1.jpeg: Serat Kayu & Pori-Pori)
+        const pineTrunkDiff = treeTexLoader.load('tree_trunk_diffuse.jpg');
+        pineTrunkDiff.wrapS = THREE.RepeatWrapping;
+        pineTrunkDiff.wrapT = THREE.RepeatWrapping;
+        pineTrunkDiff.repeat.set(2, 1);
+
+        const pineTrunkBump = treeTexLoader.load('tree_trunk_bump.jpg');
+        pineTrunkBump.wrapS = THREE.RepeatWrapping;
+        pineTrunkBump.wrapT = THREE.RepeatWrapping;
+        pineTrunkBump.repeat.set(2, 1);
+
+        // 3. Tekstur Pohon Es Krim Sundae 3-Scoop (Ice Cream Tree)
+        const waffleDiff = treeTexLoader.load('waffle_cone_diffuse.jpg');
+        waffleDiff.wrapS = THREE.RepeatWrapping;
+        waffleDiff.wrapT = THREE.RepeatWrapping;
+        waffleDiff.repeat.set(2, 2);
+
+        const waffleBump = treeTexLoader.load('waffle_cone_bump.jpg');
+        waffleBump.wrapS = THREE.RepeatWrapping;
+        waffleBump.wrapT = THREE.RepeatWrapping;
+        waffleBump.repeat.set(2, 2);
+
+        const iceCreamMintDiff = treeTexLoader.load('icecream_mint_diffuse.jpg');
+        iceCreamMintDiff.wrapS = THREE.RepeatWrapping;
+        iceCreamMintDiff.wrapT = THREE.RepeatWrapping;
+
+        const iceCreamVanillaDiff = treeTexLoader.load('icecream_vanilla_diffuse.jpg');
+        iceCreamVanillaDiff.wrapS = THREE.RepeatWrapping;
+        iceCreamVanillaDiff.wrapT = THREE.RepeatWrapping;
+
+        const iceCreamStrawDiff = treeTexLoader.load('icecream_strawberry_diffuse.jpg');
+        iceCreamStrawDiff.wrapS = THREE.RepeatWrapping;
+        iceCreamStrawDiff.wrapT = THREE.RepeatWrapping;
+
+        const iceCreamBump = treeTexLoader.load('icecream_cream_bump.jpg');
+        iceCreamBump.wrapS = THREE.RepeatWrapping;
+        iceCreamBump.wrapT = THREE.RepeatWrapping;
+        iceCreamBump.repeat.set(3, 3);
+
+        // 4. Tekstur Daun Pohon Cemara Ramping / Cypress Tree (Foliage dari tree_3.jpeg: Cat Hijau Segar)
+        const tree3FoliageDiff = treeTexLoader.load('tree3_foliage_diffuse.jpg');
+        tree3FoliageDiff.wrapS = THREE.RepeatWrapping;
+        tree3FoliageDiff.wrapT = THREE.RepeatWrapping;
+        tree3FoliageDiff.repeat.set(2, 2);
+
+        const tree3FoliageBump = treeTexLoader.load('tree3_foliage_bump.jpg');
+        tree3FoliageBump.wrapS = THREE.RepeatWrapping;
+        tree3FoliageBump.wrapT = THREE.RepeatWrapping;
+        tree3FoliageBump.repeat.set(2, 2);
+
+        // 5. Tekstur Pohon Rimbun Stylized / Puffy Oak Tree (tree_4.jpeg / tree_4.jpg)
+        const tree4FoliageDiff = treeTexLoader.load('tree4_foliage_diffuse.jpg');
+        tree4FoliageDiff.wrapS = THREE.RepeatWrapping;
+        tree4FoliageDiff.wrapT = THREE.RepeatWrapping;
+        tree4FoliageDiff.repeat.set(2, 2);
+
+        const tree4FoliageBump = treeTexLoader.load('tree4_foliage_bump.jpg');
+        tree4FoliageBump.wrapS = THREE.RepeatWrapping;
+        tree4FoliageBump.wrapT = THREE.RepeatWrapping;
+        tree4FoliageBump.repeat.set(2, 2);
+
+        const tree4TrunkDiff = treeTexLoader.load('tree4_trunk_diffuse.jpg');
+        tree4TrunkDiff.wrapS = THREE.RepeatWrapping;
+        tree4TrunkDiff.wrapT = THREE.RepeatWrapping;
+        tree4TrunkDiff.repeat.set(1.5, 1.5);
+
+        const tree4TrunkBump = treeTexLoader.load('tree4_trunk_bump.jpg');
+        tree4TrunkBump.wrapS = THREE.RepeatWrapping;
+        tree4TrunkBump.wrapT = THREE.RepeatWrapping;
+        tree4TrunkBump.repeat.set(1.5, 1.5);
+
+        // 6. Tekstur Taktil Mahkota Pohon Permen (Toy Soft Dimples)
+        const candyFoliageBump = treeTexLoader.load('candy_foliage_bump.jpg');
+        candyFoliageBump.wrapS = THREE.RepeatWrapping;
+        candyFoliageBump.wrapT = THREE.RepeatWrapping;
+        candyFoliageBump.repeat.set(4, 4);
+
+        // Material Batang Kayu Alami (Merespon cahaya matahari & bayangan lembut)
+        const pineTrunkMat = new THREE.MeshStandardMaterial({
+            map: pineTrunkDiff,
+            bumpMap: pineTrunkBump,
+            bumpScale: 0.065, // Guratan serat kayu nyata dari Tree_1.jpeg
+            color: 0xffffff,  // Gunakan warna asli dari foto kayu beech
+            roughness: 0.65,
+            metalness: 0.02
+        });
+
+        // Material Daun Pinus Bertingkat (Tree_1.jpeg)
+        const pineFoliageMat = new THREE.MeshStandardMaterial({
+            map: pineFoliageDiff,
+            bumpMap: pineFoliageBump,
+            bumpScale: 0.045, // Ulir bubutan kayu & pori cat nyata dari Tree_1.jpeg
+            color: 0xffffff,  // Gunakan warna asli dari foto hijau pinus Tree_1.jpeg
+            roughness: 0.48,
+            metalness: 0.03
+        });
+
+        // Material Batang Waffle Cone Renyah
+        const waffleConeMat = new THREE.MeshStandardMaterial({
+            map: waffleDiff,
+            bumpMap: waffleBump,
+            bumpScale: 0.055,
+            roughness: 0.58,
+            metalness: 0.02
+        });
+
+        // Scoop 1 (Bawah): Mint Choco Chip (Es Krim Hijau Muda Segar + Butir Cokelat)
+        const iceCreamMintMat = new THREE.MeshStandardMaterial({
+            map: iceCreamMintDiff,
+            bumpMap: iceCreamBump,
+            bumpScale: 0.025,
+            roughness: 0.38,
+            metalness: 0.01
+        });
+
+        // Scoop 2 (Tengah): French Vanilla with Rainbow Sprinkles (Meises Warna-Warni)
+        const iceCreamVanillaMat = new THREE.MeshStandardMaterial({
+            map: iceCreamVanillaDiff,
+            bumpMap: iceCreamBump,
+            bumpScale: 0.025,
+            roughness: 0.38,
+            metalness: 0.01
+        });
+
+        // Scoop 3 (Atas): Strawberry Gelato Swirl (Es Krim Stroberi Manis)
+        const iceCreamStrawMat = new THREE.MeshStandardMaterial({
+            map: iceCreamStrawDiff,
+            bumpMap: iceCreamBump,
+            bumpScale: 0.025,
+            roughness: 0.36,
+            metalness: 0.01
+        });
+
+        // Krim Kocok Lembut (Whipped Cream dollop)
+        const whippedCreamMat = new THREE.MeshStandardMaterial({
+            color: 0xFFFFFF,
+            roughness: 0.28,
+            metalness: 0.0
+        });
+
+        // Buah Berry Merah Mengkilap di Puncak
+        const berryMat = new THREE.MeshStandardMaterial({
+            color: 0xE6194B, // Merah berry ruby lezat
+            roughness: 0.16,  // Mengkilap juicy
+            metalness: 0.05
+        });
+
+        // Tangkai & Daun Berry
+        const berryStemMat = new THREE.MeshStandardMaterial({
+            color: 0x2DC653, // Hijau segar tangkai
+            roughness: 0.35
+        });
+
+        // Material Daun Pohon Cypress Ramping (tree_3.jpeg)
+        const tree3FoliageMat = new THREE.MeshStandardMaterial({
+            map: tree3FoliageDiff,
+            bumpMap: tree3FoliageBump,
+            bumpScale: 0.042, // Serat kayu cat hijau segar dari tree_3.jpeg
+            color: 0xffffff,
+            roughness: 0.46,
+            metalness: 0.02
+        });
+
+        // Material Mahkota Rimbun Puffy Oak (tree_4.jpeg / tree_4.jpg: Hijau Segar Stylized)
+        const tree4FoliageMat = new THREE.MeshStandardMaterial({
+            map: tree4FoliageDiff,
+            bumpMap: tree4FoliageBump,
+            bumpScale: 0.038,
+            color: 0x54BC42, // Hijau rimbun kartun segar dari tree_4.jpg
+            roughness: 0.42,
+            metalness: 0.02
+        });
+
+        // Material Batang Kayu Hangat Berpohon (tree_4.jpeg: Kayu Cokelat Lembut)
+        const tree4TrunkMat = new THREE.MeshStandardMaterial({
+            map: tree4TrunkDiff,
+            bumpMap: tree4TrunkBump,
+            bumpScale: 0.052,
+            color: 0x8D5834, // Kayu cokelat hangat alami
+            roughness: 0.62,
+            metalness: 0.02
+        });
+
+        // Material Tunas/Semak Daun di Bawah Pohon (tree_4.jpeg)
+        const tree4SproutMat = new THREE.MeshStandardMaterial({
+            color: 0x5EC940,
+            roughness: 0.35,
+            metalness: 0.01
+        });
+
+        // Generator Pohon Pinus Kayu Nordic 3-Tingkat (Model Tree_1.jpeg)
+        function createPineToyTree(x, z, scale = 1.0) {
+            const tree = new THREE.Group();
+
+            // 1. Batang Kayu Silinder (Natural Wood Trunk)
+            const trunkRadius = 0.45;
+            const trunkHeight = 0.88;
+            const trunkGeo = new THREE.CylinderGeometry(trunkRadius, trunkRadius, trunkHeight, 36);
+            const trunkMesh = new THREE.Mesh(trunkGeo, pineTrunkMat);
+            trunkMesh.position.y = trunkHeight / 2; // y = 0.44 (berdiri pas di permukaan rumput)
+            trunkMesh.castShadow = true;
+            trunkMesh.receiveShadow = true;
+            tree.add(trunkMesh);
+
+            // 2. Tingkat 1 / Daun Bawah (Tier 1 Frustum Cone - Lebar)
+            const t1Height = 1.25;
+            const t1RadiusBottom = 1.42;
+            const t1RadiusTop = 0.70;
+            const t1Geo = new THREE.CylinderGeometry(t1RadiusTop, t1RadiusBottom, t1Height, 48);
+            const tier1Mesh = new THREE.Mesh(t1Geo, pineFoliageMat);
+            tier1Mesh.position.y = 0.84 + t1Height / 2; // y = 1.465 (menutupi kepala batang)
+            tier1Mesh.castShadow = true;
+            tier1Mesh.receiveShadow = true;
+            tree.add(tier1Mesh);
+
+            // 3. Tingkat 2 / Daun Tengah (Tier 2 Frustum Cone - Sedang dengan Overhang)
+            // Bagian bawah t2 menonjol keluar dan menimpa bagian atas t1, menghasilkan bayangan bertingkat
+            const t2Height = 1.15;
+            const t2RadiusBottom = 1.12;
+            const t2RadiusTop = 0.48;
+            const t2Geo = new THREE.CylinderGeometry(t2RadiusTop, t2RadiusBottom, t2Height, 48);
+            const tier2Mesh = new THREE.Mesh(t2Geo, pineFoliageMat);
+            tier2Mesh.position.y = 1.92 + t2Height / 2; // y = 2.495 (overlap 0.17 unit di atas tier 1)
+            tier2Mesh.castShadow = true;
+            tier2Mesh.receiveShadow = true;
+            tree.add(tier2Mesh);
+
+            // 4. Tingkat 3 / Daun Puncak (Tier 3 Cone - Tirus dengan Overhang)
+            const t3Height = 1.18;
+            const t3RadiusBottom = 0.80;
+            const t3RadiusTop = 0.04; // Tirus kerucut bubutan kayu
+            const t3Geo = new THREE.CylinderGeometry(t3RadiusTop, t3RadiusBottom, t3Height, 48);
+            const tier3Mesh = new THREE.Mesh(t3Geo, pineFoliageMat);
+            tier3Mesh.position.y = 2.90 + t3Height / 2; // y = 3.49
+            tier3Mesh.castShadow = true;
+            tier3Mesh.receiveShadow = true;
+            tree.add(tier3Mesh);
+
+            // Ujung Puncak Halus Melengkung (Turned Wood Apex Tip)
+            const apexGeo = new THREE.SphereGeometry(0.046, 16, 12);
+            const apexMesh = new THREE.Mesh(apexGeo, pineFoliageMat);
+            apexMesh.position.y = 2.90 + t3Height; // y = 4.08
+            apexMesh.castShadow = true;
+            apexMesh.receiveShadow = true;
+            tree.add(apexMesh);
+
+            // Bayangan Kontak Halus di Pangkal Rumput (Ambient Occlusion Contact Shadow)
+            const shadowCanvas = document.createElement('canvas');
+            shadowCanvas.width = 128;
+            shadowCanvas.height = 128;
+            const sCtx = shadowCanvas.getContext('2d');
+            const grad = sCtx.createRadialGradient(64, 64, 0, 64, 64, 64);
+            grad.addColorStop(0, 'rgba(18, 42, 26, 0.48)');
+            grad.addColorStop(0.55, 'rgba(24, 52, 34, 0.22)');
+            grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            sCtx.fillStyle = grad;
+            sCtx.fillRect(0, 0, 128, 128);
+            const shadowTex = new THREE.CanvasTexture(shadowCanvas);
+            const contactShadow = new THREE.Mesh(
+                new THREE.PlaneGeometry(2.0, 2.0),
+                new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
+            );
+            contactShadow.rotation.x = -Math.PI / 2;
+            contactShadow.position.y = 0.015;
+            tree.add(contactShadow);
+
+            if (scale !== 1.0) {
+                tree.scale.set(scale, scale, scale);
+            }
+
+            tree.position.set(x, 0, z);
+            islandGroup.add(tree);
+            return tree;
+        }
+
+        // Generator Pohon Ice Cream Sundae 3-Scoop dengan Buah Berry di Puncak (Model tree_2.jpeg)
+        function createBulbousToyTree(x, z, scale = 1.0) {
+            const tree = new THREE.Group();
+
+            // 1. Batang Cone Waffle Renyah (Waffle Cone Trunk)
+            const trunkRadius = 0.42;
+            const trunkHeight = 0.85;
+            const trunkGeo = new THREE.CylinderGeometry(trunkRadius, trunkRadius, trunkHeight, 32);
+            const trunkMesh = new THREE.Mesh(trunkGeo, waffleConeMat);
+            trunkMesh.position.y = trunkHeight / 2; // y = 0.425
+            trunkMesh.castShadow = true;
+            trunkMesh.receiveShadow = true;
+            tree.add(trunkMesh);
+
+            // 2. Scoop 1 / Bawah: Mint Choco Chip (Es Krim Hijau Muda Segar + Butir Cokelat)
+            const t1Geo = new THREE.SphereGeometry(1.35, 36, 24);
+            const t1Mesh = new THREE.Mesh(t1Geo, iceCreamMintMat);
+            t1Mesh.scale.set(1.0, 0.70, 1.0);
+            t1Mesh.position.y = 1.72; // Duduk pas di atas cone waffle
+            t1Mesh.castShadow = true;
+            t1Mesh.receiveShadow = true;
+            tree.add(t1Mesh);
+
+            // 3. Scoop 2 / Tengah: Sweet Vanilla with Rainbow Sprinkles (Meises Warna-Warni)
+            const t2Geo = new THREE.SphereGeometry(1.12, 36, 24);
+            const t2Mesh = new THREE.Mesh(t2Geo, iceCreamVanillaMat);
+            t2Mesh.scale.set(1.0, 0.74, 1.0);
+            t2Mesh.position.y = 2.70; // Bertumpuk lezat di scoop 1
+            t2Mesh.castShadow = true;
+            t2Mesh.receiveShadow = true;
+            tree.add(t2Mesh);
+
+            // 4. Scoop 3 / Atas: Strawberry Gelato Swirl (Es Krim Stroberi Manis)
+            const t3Geo = new THREE.SphereGeometry(0.92, 36, 24);
+            const t3Mesh = new THREE.Mesh(t3Geo, iceCreamStrawMat);
+            t3Mesh.scale.set(1.0, 0.94, 1.0);
+            t3Mesh.position.y = 3.75; // Kubah es krim puncak
+            t3Mesh.castShadow = true;
+            t3Mesh.receiveShadow = true;
+            tree.add(t3Mesh);
+
+            // 5. Whipped Cream (Krim Kocok Lembut di Bawah Berry)
+            const whipGeo = new THREE.CylinderGeometry(0.14, 0.44, 0.18, 16);
+            const whipMesh = new THREE.Mesh(whipGeo, whippedCreamMat);
+            whipMesh.position.y = 4.62;
+            whipMesh.castShadow = true;
+            whipMesh.receiveShadow = true;
+            tree.add(whipMesh);
+
+            // 6. Buah Berry Juicy Mengkilap di Puncak Es Krim (Cherry / Strawberry Berry)
+            const berryGroup = new THREE.Group();
+            berryGroup.position.y = 4.88;
+
+            const berryGeo = new THREE.SphereGeometry(0.32, 28, 24);
+            const berryMesh = new THREE.Mesh(berryGeo, berryMat);
+            berryMesh.scale.set(1.0, 1.14, 1.0); // Sedikit tirus seperti buah berry matang
+            berryMesh.castShadow = true;
+            berryMesh.receiveShadow = true;
+            berryGroup.add(berryMesh);
+
+            // Kelopak Daun Bintang di Pangkal Tangkai Berry (Calyx)
+            const leafGeo = new THREE.ConeGeometry(0.065, 0.20, 5);
+            for (let i = 0; i < 5; i++) {
+                const leaf = new THREE.Mesh(leafGeo, berryStemMat);
+                const ang = (i / 5) * Math.PI * 2;
+                leaf.position.set(Math.cos(ang) * 0.10, 0.26, Math.sin(ang) * 0.10);
+                leaf.rotation.x = Math.sin(ang) * 0.65;
+                leaf.rotation.z = -Math.cos(ang) * 0.65;
+                leaf.castShadow = true;
+                berryGroup.add(leaf);
+            }
+
+            // Tangkai Berry Melengkung Genit (Curved Berry Stem)
+            const stemCurve = new THREE.CubicBezierCurve3(
+                new THREE.Vector3(0, 0.30, 0),
+                new THREE.Vector3(0.04, 0.48, 0.02),
+                new THREE.Vector3(0.12, 0.60, -0.04),
+                new THREE.Vector3(0.18, 0.68, -0.06)
+            );
+            const stemGeo = new THREE.TubeGeometry(stemCurve, 12, 0.028, 8, false);
+            const stemMesh = new THREE.Mesh(stemGeo, berryStemMat);
+            stemMesh.castShadow = true;
+            berryGroup.add(stemMesh);
+
+            tree.add(berryGroup);
+
+            // Bayangan Kontak Halus di Pangkal Rumput
+            const shadowCanvas = document.createElement('canvas');
+            shadowCanvas.width = 128; shadowCanvas.height = 128;
+            const sCtx = shadowCanvas.getContext('2d');
+            const grad = sCtx.createRadialGradient(64, 64, 0, 64, 64, 64);
+            grad.addColorStop(0, 'rgba(18, 42, 26, 0.48)');
+            grad.addColorStop(0.55, 'rgba(24, 52, 34, 0.22)');
+            grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            sCtx.fillStyle = grad;
+            sCtx.fillRect(0, 0, 128, 128);
+            const shadowTex = new THREE.CanvasTexture(shadowCanvas);
+            const contactShadow = new THREE.Mesh(
+                new THREE.PlaneGeometry(2.0, 2.0),
+                new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
+            );
+            contactShadow.rotation.x = -Math.PI / 2;
+            contactShadow.position.y = 0.015;
+            tree.add(contactShadow);
+
+            if (scale !== 1.0) tree.scale.set(scale, scale, scale);
+            tree.position.set(x, 0, z);
+            islandGroup.add(tree);
+            return tree;
+        }
+
+        // Generator Pohon Cemara Ramping / Cypress Toy Tree (Model tree_3.jpeg)
+        function createCypressToyTree(x, z, scale = 1.0) {
+            const tree = new THREE.Group();
+
+            // 1. Batang Kayu Silinder
+            const trunkRadius = 0.38;
+            const trunkHeight = 0.85;
+            const trunkGeo = new THREE.CylinderGeometry(trunkRadius, trunkRadius, trunkHeight, 32);
+            const trunkMesh = new THREE.Mesh(trunkGeo, pineTrunkMat);
+            trunkMesh.position.y = trunkHeight / 2;
+            trunkMesh.castShadow = true;
+            trunkMesh.receiveShadow = true;
+            tree.add(trunkMesh);
+
+            // 2. Badan Kerucut Ramping Tirus (Tapered Slender Cone)
+            const bodyHeight = 3.0;
+            const bodyGeo = new THREE.CylinderGeometry(0.18, 1.15, bodyHeight, 48);
+            const bodyMesh = new THREE.Mesh(bodyGeo, tree3FoliageMat);
+            bodyMesh.position.y = 0.82 + bodyHeight / 2; // y = 2.32
+            bodyMesh.castShadow = true;
+            bodyMesh.receiveShadow = true;
+            tree.add(bodyMesh);
+
+            // 3. Ujung Peluru Halus / Parabolik (Parabolic Bullet Apex Tip)
+            const apexGeo = new THREE.SphereGeometry(0.18, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.5);
+            const apexMesh = new THREE.Mesh(apexGeo, tree3FoliageMat);
+            apexMesh.scale.set(1.0, 1.9, 1.0);
+            apexMesh.position.y = 0.82 + bodyHeight; // y = 3.82
+            apexMesh.castShadow = true;
+            apexMesh.receiveShadow = true;
+            tree.add(apexMesh);
+
+            // 4. Bibir Bawah Melengkung (Bottom Undercut Lip)
+            const lipGeo = new THREE.TorusGeometry(1.12, 0.035, 12, 48);
+            const lipMesh = new THREE.Mesh(lipGeo, tree3FoliageMat);
+            lipMesh.rotation.x = Math.PI / 2;
+            lipMesh.position.y = 0.84;
+            lipMesh.castShadow = true;
+            lipMesh.receiveShadow = true;
+            tree.add(lipMesh);
+
+            // Bayangan Kontak
+            const shadowCanvas = document.createElement('canvas');
+            shadowCanvas.width = 128; shadowCanvas.height = 128;
+            const sCtx = shadowCanvas.getContext('2d');
+            const grad = sCtx.createRadialGradient(64, 64, 0, 64, 64, 64);
+            grad.addColorStop(0, 'rgba(18, 42, 26, 0.48)');
+            grad.addColorStop(0.55, 'rgba(24, 52, 34, 0.22)');
+            grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            sCtx.fillStyle = grad;
+            sCtx.fillRect(0, 0, 128, 128);
+            const shadowTex = new THREE.CanvasTexture(shadowCanvas);
+            const contactShadow = new THREE.Mesh(
+                new THREE.PlaneGeometry(1.8, 1.8),
+                new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
+            );
+            contactShadow.rotation.x = -Math.PI / 2;
+            contactShadow.position.y = 0.015;
+            tree.add(contactShadow);
+
+            if (scale !== 1.0) tree.scale.set(scale, scale, scale);
+            tree.position.set(x, 0, z);
+            islandGroup.add(tree);
+            return tree;
+        }
+
+        // Fungsi Membuat Pohon Permen Bulat Bertekstur
+        function createCuteTree(x, z, foliageColor) {
+            const tree = new THREE.Group();
+
+            // Batang dengan tekstur serat kayu hangat
+            const trunkMat = new THREE.MeshStandardMaterial({
+                map: pineTrunkDiff,
+                bumpMap: pineTrunkBump,
+                bumpScale: 0.04,
+                color: 0xE76F51, // Terracotta wood
+                roughness: 0.68
+            });
+            const trunk = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.25, 0.4, 1.6, 24),
+                trunkMat
+            );
+            trunk.position.y = 0.8;
+            trunk.castShadow = true;
+            trunk.receiveShadow = true;
+            tree.add(trunk);
+
+            // Mahkota dengan tekstur taktil mainan jeli/permen lembut
+            const foliageMat = new THREE.MeshStandardMaterial({
+                bumpMap: candyFoliageBump,
+                bumpScale: 0.026,
+                color: foliageColor,
+                roughness: 0.38
+            });
+            const foliage = new THREE.Mesh(
+                new THREE.SphereGeometry(1.15, 32, 32),
+                foliageMat
+            );
+            foliage.position.y = 2.1;
+            foliage.castShadow = true;
+            foliage.receiveShadow = true;
+            tree.add(foliage);
+
+            tree.position.set(x, 0, z);
+            islandGroup.add(tree);
+        }
+
+        // Generator Pohon Rimbun Stylized / Puffy Oak Tree (Model tree_4.jpeg / tree_4.jpg)
+        function createPuffyOakToyTree(x, z, scale = 1.0) {
+            const tree = new THREE.Group();
+
+            // 1. Bayangan Kontak Lembut di Bawah Pohon (Soft Contact Shadow)
+            const shadowCanvas = document.createElement('canvas');
+            shadowCanvas.width = 128; shadowCanvas.height = 128;
+            const sCtx = shadowCanvas.getContext('2d');
+            const grad = sCtx.createRadialGradient(64, 64, 0, 64, 64, 64);
+            grad.addColorStop(0, 'rgba(15, 38, 20, 0.50)');
+            grad.addColorStop(0.55, 'rgba(20, 48, 28, 0.22)');
+            grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            sCtx.fillStyle = grad;
+            sCtx.fillRect(0, 0, 128, 128);
+            const shadowTex = new THREE.CanvasTexture(shadowCanvas);
+            const contactShadow = new THREE.Mesh(
+                new THREE.PlaneGeometry(2.8, 2.8),
+                new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
+            );
+            contactShadow.rotation.x = -Math.PI / 2;
+            contactShadow.position.y = 0.015;
+            tree.add(contactShadow);
+
+            // 2. Pangkal Akar Batang Melebar ke Tanah (Flared Root Base dari tree_4.jpg)
+            const rootHeight = 0.45;
+            const rootGeo = new THREE.CylinderGeometry(0.38, 0.62, rootHeight, 32);
+            const rootMesh = new THREE.Mesh(rootGeo, tree4TrunkMat);
+            rootMesh.position.y = rootHeight / 2; // y = 0.225
+            rootMesh.castShadow = true;
+            rootMesh.receiveShadow = true;
+            tree.add(rootMesh);
+
+            // 3. Batang Utama Silindris Tirus (Main Trunk Shaft)
+            const trunkHeight = 1.35;
+            const trunkGeo = new THREE.CylinderGeometry(0.32, 0.38, trunkHeight, 32);
+            const trunkMesh = new THREE.Mesh(trunkGeo, tree4TrunkMat);
+            trunkMesh.position.y = rootHeight + trunkHeight / 2; // y = 1.125
+            trunkMesh.castShadow = true;
+            trunkMesh.receiveShadow = true;
+            tree.add(trunkMesh);
+
+            // 4. Cabang-Cabang Penopang Mahkota (Upper Trunk Branches dari tree_4.jpg)
+            // Cabang Kanan
+            const branch1Geo = new THREE.CylinderGeometry(0.16, 0.24, 0.85, 20);
+            const branch1 = new THREE.Mesh(branch1Geo, tree4TrunkMat);
+            branch1.position.set(0.28, 1.72, 0.15);
+            branch1.rotation.z = -0.42;
+            branch1.rotation.x = 0.16;
+            branch1.castShadow = true;
+            branch1.receiveShadow = true;
+            tree.add(branch1);
+
+            // Cabang Kiri
+            const branch2Geo = new THREE.CylinderGeometry(0.15, 0.22, 0.78, 20);
+            const branch2 = new THREE.Mesh(branch2Geo, tree4TrunkMat);
+            branch2.position.set(-0.25, 1.70, -0.12);
+            branch2.rotation.z = 0.44;
+            branch2.rotation.x = -0.18;
+            branch2.castShadow = true;
+            branch2.receiveShadow = true;
+            tree.add(branch2);
+
+            // 5. Mahkota Rimbun Awan / Puffy Cloud Clusters (overlapping spherical lobes dari tree_4.jpg)
+            const canopyGroup = new THREE.Group();
+            const lobes = [
+                // [x, y, z, radius, scaleX, scaleY, scaleZ]
+                { pos: [0, 2.75, 0], r: 1.05, s: [1.02, 0.96, 1.02] },          // Mahkota puncak utama
+                { pos: [0.18, 2.38, 0.78], r: 0.90, s: [1.0, 0.92, 0.96] },    // Lobe depan
+                { pos: [-0.18, 2.42, -0.75], r: 0.88, s: [0.98, 0.90, 0.95] }, // Lobe belakang
+                { pos: [0.82, 2.35, 0.12], r: 0.92, s: [0.95, 0.94, 0.98] },   // Lobe samping kanan
+                { pos: [-0.80, 2.36, -0.10], r: 0.92, s: [0.96, 0.92, 0.96] }, // Lobe samping kiri
+                { pos: [0.65, 1.95, 0.62], r: 0.72, s: [0.94, 0.90, 0.94] },   // Lobe bawah kanan-depan
+                { pos: [-0.62, 1.96, -0.58], r: 0.70, s: [0.94, 0.90, 0.94] }, // Lobe bawah kiri-belakang
+                { pos: [-0.58, 2.02, 0.58], r: 0.68, s: [0.92, 0.88, 0.92] },  // Lobe bawah kiri-depan
+                { pos: [0.56, 2.00, -0.62], r: 0.68, s: [0.92, 0.88, 0.92] }   // Lobe bawah kanan-belakang
+            ];
+
+            lobes.forEach(l => {
+                const puffGeo = new THREE.SphereGeometry(l.r, 32, 24);
+                const puffMesh = new THREE.Mesh(puffGeo, tree4FoliageMat);
+                puffMesh.position.set(l.pos[0], l.pos[1], l.pos[2]);
+                puffMesh.scale.set(l.s[0], l.s[1], l.s[2]);
+                puffMesh.castShadow = true;
+                puffMesh.receiveShadow = true;
+                canopyGroup.add(puffMesh);
+            });
+            tree.add(canopyGroup);
+
+            // 6. Semak Tunas Daun di Pangkal Pohon (Sprout Tuft Clusters dari tree_4.jpg)
+            const sproutAngles = [0.45, 2.55, 4.40];
+            sproutAngles.forEach(baseAng => {
+                const sDist = 0.52;
+                const sx = Math.cos(baseAng) * sDist;
+                const sz = Math.sin(baseAng) * sDist;
+                for (let k = -1; k <= 1; k++) {
+                    const leafGeo = new THREE.SphereGeometry(0.14, 16, 12);
+                    const leafMesh = new THREE.Mesh(leafGeo, tree4SproutMat);
+                    leafMesh.scale.set(0.45, 1.4, 0.7);
+                    leafMesh.position.set(sx + k * 0.08, 0.12, sz + k * 0.04);
+                    leafMesh.rotation.y = baseAng + k * 0.35;
+                    leafMesh.rotation.z = 0.45;
+                    leafMesh.castShadow = true;
+                    leafMesh.receiveShadow = true;
+                    tree.add(leafMesh);
+                }
+            });
+
+            if (scale !== 1.0) tree.scale.set(scale, scale, scale);
+            tree.position.set(x, 0, z);
+            islandGroup.add(tree);
+            return tree;
+        }
+
+        // Penempatan Pohon di Pulau (Tree 1, Tree 2, Tree 3 & Tree 4):
+        const puffyOakTreeObj = createPuffyOakToyTree(-7.8, -4.8, 1.0); // Pohon Rimbun Puffy Oak (tree_4.jpg - Kiri Belakang)
+        const cypressTreeObj = createCypressToyTree(8.2, -4.2, 1.0); // Pohon Cemara Ramping Nordic (tree_3.jpeg - Kanan Belakang)
+        const pineTreeObj = createPineToyTree(-6.0, 6.6, 1.0); // Pohon Pinus Kayu Nordic (Tree_1.jpeg - Kiri Depan)
+        const bulbousTreeObj = createBulbousToyTree(6.6, 6.0, 1.0); // Pohon Awan/Bulat Bertingkat (tree_2.jpeg - Kanan Depan)
+
+        // Variabel goyangan interaktif saat tertabrak pemain
+        let puffyOakTreeWobble = 0;
+        let pineTreeWobble = 0;
+        let bulbousTreeWobble = 0;
+        let cypressTreeWobble = 0;
+
+        // =========================================================================
+        // 2C. DETAIL ALAM PULAU: JAMUR & BATU KERIKIL (NATURE DETAILS)
+        // =========================================================================
+
+        const natureMatCache = {};
+        function getNatureMaterial(colorHex, roughness = 0.35) {
+            const key = colorHex + '_' + roughness;
+            if (!natureMatCache[key]) {
+                natureMatCache[key] = new THREE.MeshStandardMaterial({
+                    color: colorHex,
+                    roughness: roughness,
+                    metalness: 0.02
+                });
+            }
+            return natureMatCache[key];
+        }
+
+        // Jamur Dongeng Lucu (Anti-Tree Clipping)
+        function createMushroom(x, z, scale = 1.0, isRed = true) {
+            const shroom = new THREE.Group();
+            shroom.position.set(x, 0.005, z);
+
+            const stemGeo = new THREE.CylinderGeometry(0.06, 0.09, 0.24, 12);
+            const mStemMat = getNatureMaterial(0xFFF1E6, 0.50);
+            const mStem = new THREE.Mesh(stemGeo, mStemMat);
+            mStem.position.y = 0.12;
+            mStem.castShadow = true;
+            shroom.add(mStem);
+
+            const capColor = isRed ? 0xE63946 : 0xF4A261;
+            const capGeo = new THREE.SphereGeometry(0.18, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+            const capMat = getNatureMaterial(capColor, 0.30);
+            const cap = new THREE.Mesh(capGeo, capMat);
+            cap.position.y = 0.20;
+            cap.scale.set(1.0, 0.95, 1.0);
+            cap.castShadow = true;
+            shroom.add(cap);
+
+            if (isRed) {
+                const dotMat = getNatureMaterial(0xFFFFFF, 0.30);
+                const dots = [
+                    { x: 0, y: 0.37, z: 0, r: 0.032 },
+                    { x: 0.09, y: 0.32, z: 0.06, r: 0.025 },
+                    { x: -0.08, y: 0.33, z: -0.07, r: 0.025 },
+                    { x: -0.09, y: 0.31, z: 0.06, r: 0.022 },
+                    { x: 0.08, y: 0.32, z: -0.07, r: 0.022 },
+                ];
+                dots.forEach(d => {
+                    const dot = new THREE.Mesh(new THREE.SphereGeometry(d.r, 8, 8), dotMat);
+                    dot.position.set(d.x, d.y, d.z);
+                    shroom.add(dot);
+                });
+            }
+
+            if (scale !== 1.0) shroom.scale.set(scale, scale, scale);
+            islandGroup.add(shroom);
+            return shroom;
+        }
+
+        // Batu Kerikil Halus (Anti-Ground Z-fighting)
+        function createPebble(x, z, scale = 1.0) {
+            const pebbleGeo = new THREE.SphereGeometry(0.15, 8, 6);
+            const pCols = [0xC5BAAF, 0xDAD2C8, 0xB0A89F, 0xE3DDD5];
+            const pebbleMat = getNatureMaterial(pCols[Math.floor(Math.random() * pCols.length)], 0.70);
+            const pebble = new THREE.Mesh(pebbleGeo, pebbleMat);
+            pebble.scale.set(0.24, 0.09, 0.18);
+            pebble.position.set(x, 0.035, z);
+            pebble.rotation.y = Math.random() * Math.PI;
+            pebble.receiveShadow = true;
+            if (scale !== 1.0) pebble.scale.multiplyScalar(scale);
+            islandGroup.add(pebble);
+            return pebble;
+        }
+
+        // Jamur & Kerikil di Sekitar Pohon
+        // 1. Oak
+        createMushroom(-5.8, -3.8, 1.0, true);
+        createMushroom(-6.2, -6.2, 0.85, false);
+        createPebble(-5.0, -5.8, 1.1);
+
+        // 2. Cypress
+        createMushroom(6.5, -5.4, 0.95, false);
+        createPebble(6.6, -3.4, 1.0);
+
+        // 3. Pinus
+        createMushroom(-4.3, 7.8, 0.95, true);
+        createMushroom(-7.5, 5.2, 0.80, false);
+        createPebble(-4.5, 5.0, 1.0);
+
+        // 4. Es Krim
+        createMushroom(4.8, 6.8, 0.90, true);
+        createPebble(5.4, 4.5, 1.1);
+
+        // =========================================================================
+        // 3. FUNGSI PEMBUAT KARAKTER 3D LUCU + LABEL NAMA DI ATAS KEPALA
+        // =========================================================================
+        function createNameSprite(nameText) {
+            const c = document.createElement('canvas');
+            c.width = 256; c.height = 64;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = 'rgba(45, 49, 66, 0.85)';
+            ctx.beginPath();
+            ctx.roundRect(16, 8, 224, 48, 24);
+            ctx.fill();
+            ctx.font = 'bold 26px sans-serif';
+            ctx.fillStyle = '#FFE66D';
+            ctx.textAlign = 'center';
+            ctx.fillText(nameText.substring(0, 12), 128, 41);
+
+            const texture = new THREE.CanvasTexture(c);
+            const spriteMat = new THREE.SpriteMaterial({ map: texture });
+            const sprite = new THREE.Sprite(spriteMat);
+            sprite.scale.set(2.8, 0.7, 1);
+            sprite.position.y = 2.4;
+            return sprite;
+        }
+
+        // =========================================================================
+        // 3B. BUBBLE CHAT EMOTE TERTAWA (CLASH ROYALE KING LAUGH)
+        // =========================================================================
+        const kingLaughImg = new Image();
+        kingLaughImg.src = 'emote-king-laugh.png';
+
+        function createLaughBubbleSprite() {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 256;
+            const ctx = c.getContext('2d');
+
+            function renderBubble() {
+                ctx.clearRect(0, 0, 256, 256);
+
+                // Bayangan lembut bubble
+                ctx.save();
+                ctx.shadowColor = 'rgba(45, 49, 66, 0.28)';
+                ctx.shadowBlur = 10;
+                ctx.shadowOffsetY = 6;
+
+                // Badan Bubble Chat Komik Putih Bersih
+                ctx.fillStyle = '#FFFFFF';
+                ctx.beginPath();
+                ctx.roundRect(14, 12, 228, 186, 28);
+                ctx.fill();
+
+                // Ekor Bubble Chat yang Menunjuk ke Arah Kepala Karakter
+                ctx.beginPath();
+                ctx.moveTo(112, 196);
+                ctx.lineTo(128, 242);
+                ctx.lineTo(144, 196);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+
+                // Garis Pinggir Komik Kartun (Border Tebal & Rapi)
+                ctx.strokeStyle = '#2D3142';
+                ctx.lineWidth = 6;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+
+                ctx.beginPath();
+                ctx.roundRect(14, 12, 228, 186, 28);
+                ctx.stroke();
+
+                // Gambar Garis Ekor Bubble
+                ctx.beginPath();
+                ctx.fillStyle = '#FFFFFF';
+                ctx.moveTo(110, 197);
+                ctx.lineTo(128, 242);
+                ctx.lineTo(146, 197);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.moveTo(110, 197);
+                ctx.lineTo(128, 242);
+                ctx.lineTo(146, 197);
+                ctx.stroke();
+
+                // Gambar Emote Raja Tertawa (King Laugh) di Dalam Bubble
+                if (kingLaughImg.complete && kingLaughImg.naturalWidth > 0) {
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.roundRect(20, 18, 216, 174, 22);
+                    ctx.clip();
+                    ctx.drawImage(kingLaughImg, 22, 18, 212, 174);
+                    ctx.restore();
+                }
+            }
+
+            renderBubble();
+            const texture = new THREE.CanvasTexture(c);
+
+            if (!kingLaughImg.complete) {
+                kingLaughImg.onload = () => {
+                    renderBubble();
+                    texture.needsUpdate = true;
+                };
+            }
+
+            const spriteMat = new THREE.SpriteMaterial({
+                map: texture,
+                transparent: true,
+                depthWrite: false
+            });
+            const sprite = new THREE.Sprite(spriteMat);
+            sprite.scale.set(0.01, 0.01, 1);
+            sprite.position.set(0, 4.0, 0);
+            sprite.visible = false;
+
+            return {
+                sprite,
+                texture,
+                refresh: () => {
+                    renderBubble();
+                    texture.needsUpdate = true;
+                }
+            };
+        }
+
+        // =========================================================================
+        // 3C. BUBBLE CHAT EMOTE MENANGIS (CLASH ROYALE KING CRY)
+        // =========================================================================
+        const kingCryImg = new Image();
+        kingCryImg.src = 'emote-king-cry.png';
+
+        function createCryBubbleSprite() {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 256;
+            const ctx = c.getContext('2d');
+
+            function renderBubble() {
+                ctx.clearRect(0, 0, 256, 256);
+
+                // Bayangan lembut bubble
+                ctx.save();
+                ctx.shadowColor = 'rgba(45, 49, 66, 0.28)';
+                ctx.shadowBlur = 10;
+                ctx.shadowOffsetY = 6;
+
+                // Badan Bubble Chat Komik Putih Bersih
+                ctx.fillStyle = '#FFFFFF';
+                ctx.beginPath();
+                ctx.roundRect(14, 12, 228, 186, 28);
+                ctx.fill();
+
+                // Ekor Bubble Chat yang Menunjuk ke Arah Kepala Karakter
+                ctx.beginPath();
+                ctx.moveTo(112, 196);
+                ctx.lineTo(128, 242);
+                ctx.lineTo(144, 196);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+
+                // Garis Pinggir Komik Kartun (Border Tebal & Rapi)
+                ctx.strokeStyle = '#2D3142';
+                ctx.lineWidth = 6;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+
+                ctx.beginPath();
+                ctx.roundRect(14, 12, 228, 186, 28);
+                ctx.stroke();
+
+                // Gambar Garis Ekor Bubble
+                ctx.beginPath();
+                ctx.fillStyle = '#FFFFFF';
+                ctx.moveTo(110, 197);
+                ctx.lineTo(128, 242);
+                ctx.lineTo(146, 197);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.moveTo(110, 197);
+                ctx.lineTo(128, 242);
+                ctx.lineTo(146, 197);
+                ctx.stroke();
+
+                // Gambar Emote Raja Menangis (King Cry) di Dalam Bubble (Chroma-key latar hijau)
+                if (kingCryImg.complete && kingCryImg.naturalWidth > 0) {
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.roundRect(20, 18, 216, 174, 22);
+                    ctx.clip();
+
+                    try {
+                        const offCanvas = document.createElement('canvas');
+                        offCanvas.width = 256;
+                        offCanvas.height = 256;
+                        const offCtx = offCanvas.getContext('2d');
+                        offCtx.drawImage(kingCryImg, 0, 0, 256, 256);
+
+                        const imgData = offCtx.getImageData(0, 0, 256, 256);
+                        const d = imgData.data;
+                        for (let i = 0; i < d.length; i += 4) {
+                            const r = d[i], g = d[i + 1], b = d[i + 2];
+                            // Deteksi latar hijau terang (Chroma Key)
+                            if (g > 140 && g > r * 1.3 && g > b * 1.3) {
+                                d[i + 3] = 0; // Transparan
+                            }
+                        }
+                        offCtx.putImageData(imgData, 0, 0);
+                        ctx.drawImage(offCanvas, 22, 18, 212, 174);
+                    } catch (e) {
+                        ctx.drawImage(kingCryImg, 22, 18, 212, 174);
+                    }
+                    ctx.restore();
+                }
+            }
+
+            renderBubble();
+            const texture = new THREE.CanvasTexture(c);
+
+            if (!kingCryImg.complete) {
+                kingCryImg.onload = () => {
+                    renderBubble();
+                    texture.needsUpdate = true;
+                };
+            }
+
+            const spriteMat = new THREE.SpriteMaterial({
+                map: texture,
+                transparent: true,
+                depthWrite: false
+            });
+            const sprite = new THREE.Sprite(spriteMat);
+            sprite.scale.set(0.01, 0.01, 1);
+            sprite.position.set(0, 4.0, 0);
+            sprite.visible = false;
+
+            return {
+                sprite,
+                texture,
+                refresh: () => {
+                    renderBubble();
+                    texture.needsUpdate = true;
+                }
+            };
+        }
+
+        // =========================================================================
+        // 3. SISTEM EKSPRESI WAJAH LUCU (NORMAL, SENYUM GIGI, MATA X, DLL)
+        // =========================================================================
+        function drawFaceTexture(ctx, expression) {
+            ctx.clearRect(0, 0, 256, 256);
+
+            // Pipi Merona Halus (Blush Pink)
+            ctx.fillStyle = 'rgba(255, 77, 126, 0.75)';
+            ctx.beginPath();
+            ctx.ellipse(54, 136, 17, 12, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.ellipse(202, 136, 17, 12, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#2D3142';
+            ctx.fillStyle = '#2D3142';
+            ctx.lineWidth = 6;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            if (expression === 'panic_teeter' || expression === 'edge_slip') {
+                // ==========================================
+                // EKSPRESI TERBELALAK KAGET SAAT HAMPIR JATUH DI BIBIR TEBING 😱
+                // ==========================================
+                // Mata bulat besar terbelalak kaget
+                ctx.fillStyle = '#FFFFFF';
+                ctx.strokeStyle = '#2D3142';
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.arc(80, 102, 19, 0, Math.PI * 2);
+                ctx.arc(176, 102, 19, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // Pupil hitam kecil bergetar panik di tengah
+                ctx.fillStyle = '#2D3142';
+                ctx.beginPath();
+                ctx.arc(80, 102, 7.5, 0, Math.PI * 2);
+                ctx.arc(176, 102, 7.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Kilau mata kecil
+                ctx.fillStyle = '#FFFFFF';
+                ctx.beginPath();
+                ctx.arc(83, 99, 3, 0, Math.PI * 2);
+                ctx.arc(179, 99, 3, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Mulut 'O' oval ternganga panik (gasp / yell!)
+                ctx.fillStyle = '#2D3142';
+                ctx.beginPath();
+                ctx.ellipse(128, 148, 16, 23, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Tetesan keringat biru besar di pelipis
+                ctx.fillStyle = '#38BDF8';
+                ctx.beginPath();
+                ctx.ellipse(212, 78, 8, 13, Math.PI * 0.25, 0, Math.PI * 2);
+                ctx.fill();
+
+            } else if (expression === 'knocked_out') {
+                // ==========================================
+                // 1. MATA X LUCU SAAT JATUH DARI PULAU
+                // ==========================================
+                ctx.lineWidth = 7;
+                // X kiri
+                ctx.beginPath();
+                ctx.moveTo(64, 88); ctx.lineTo(96, 120);
+                ctx.moveTo(96, 88); ctx.lineTo(64, 120);
+                ctx.stroke();
+
+                // X kanan
+                ctx.beginPath();
+                ctx.moveTo(160, 88); ctx.lineTo(192, 120);
+                ctx.moveTo(192, 88); ctx.lineTo(160, 120);
+                ctx.stroke();
+
+                // Mulut wavy bergelombang pusing (~)
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.moveTo(108, 148);
+                ctx.quadraticCurveTo(118, 138, 128, 148);
+                ctx.quadraticCurveTo(138, 158, 148, 148);
+                ctx.stroke();
+
+                // Keringat panik lucu
+                ctx.fillStyle = '#4ECDC4';
+                ctx.beginPath();
+                ctx.arc(206, 82, 6, 0, Math.PI * 2);
+                ctx.fill();
+
+            } else if (expression === 'victory_laugh' || expression === 'victory_teeth') {
+                // =========================================================
+                // 2. EKSPRESI TERTAWA MEME SMILE SEPERTI DI GAMBAR 😁
+                // (Mata lengkung tebal ◠ ◠ + Mulut seringai lebar gigi putih atas & bawah)
+                // =========================================================
+                const darkColor = '#4A3525';
+
+                // Mata Lengkung Tebal (Arched Eyes ◠ ◠)
+                ctx.strokeStyle = darkColor;
+                ctx.lineWidth = 14;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.arc(84, 106, 19, Math.PI * 1.14, Math.PI * 1.86, false);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(172, 106, 19, Math.PI * 1.14, Math.PI * 1.86, false);
+                ctx.stroke();
+
+                // Rongga Mulut Seringai Lebar
+                const mw = 68;
+                const my = 152;
+
+                ctx.save();
+                ctx.beginPath();
+                // Garis atas mulut (sedikit melengkung lembut)
+                ctx.moveTo(128 - mw, my - 6);
+                ctx.quadraticCurveTo(128, my - 9, 128 + mw, my - 6);
+                // Sudut kanan membulat ke bawah
+                ctx.quadraticCurveTo(128 + mw + 8, my + 8, 128 + mw - 2, my + 18);
+                // Lengkungan bawah mulut (senyum lebar dalam)
+                ctx.quadraticCurveTo(128, my + 46, 128 - mw + 2, my + 18);
+                // Sudut kiri membulat ke atas
+                ctx.quadraticCurveTo(128 - mw - 8, my + 8, 128 - mw, my - 6);
+                ctx.closePath();
+
+                // Latar belakang gelap rongga mulut
+                ctx.fillStyle = darkColor;
+                ctx.fill();
+                ctx.clip(); // Potong gigi agar pas di dalam kontur mulut
+
+                // Deretan Gigi Putih Atas (Solid Bright White Bar)
+                ctx.fillStyle = '#FFFFFF';
+                ctx.beginPath();
+                ctx.rect(128 - mw - 15, my - 15, (mw + 15) * 2, 23);
+                ctx.fill();
+
+                // Deretan Gigi Putih Bawah (Solid Bright White Crescent)
+                ctx.beginPath();
+                ctx.rect(128 - mw + 6, my + 15, (mw - 6) * 2, 38);
+                ctx.fill();
+
+                ctx.restore();
+
+                // Garis Luar Mulut yang Halus & Rapi
+                ctx.strokeStyle = darkColor;
+                ctx.lineWidth = 3;
+                ctx.lineJoin = 'round';
+                ctx.beginPath();
+                ctx.moveTo(128 - mw, my - 6);
+                ctx.quadraticCurveTo(128, my - 9, 128 + mw, my - 6);
+                ctx.quadraticCurveTo(128 + mw + 8, my + 8, 128 + mw - 2, my + 18);
+                ctx.quadraticCurveTo(128, my + 46, 128 - mw + 2, my + 18);
+                ctx.quadraticCurveTo(128 - mw - 8, my + 8, 128 - mw, my - 6);
+                ctx.closePath();
+                ctx.stroke();
+
+            } else if (expression === 'victory_smile') {
+                // ==========================================
+                // 3. MELOMPAT-LOMPAT SAMBIL TERSENYUM GEMBIRA
+                // ==========================================
+                // Mata melengkung tertawa gembira (^ ^)
+                ctx.lineWidth = 7;
+                ctx.beginPath();
+                ctx.arc(80, 112, 18, Math.PI * 1.15, Math.PI * 1.85);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(176, 112, 18, Math.PI * 1.15, Math.PI * 1.85);
+                ctx.stroke();
+
+                // Mulut tertawa lebar bahagia
+                ctx.fillStyle = '#E63946';
+                ctx.beginPath();
+                ctx.arc(128, 138, 22, 0, Math.PI);
+                ctx.fill();
+                ctx.stroke();
+
+                // Lidah imut
+                ctx.fillStyle = '#FF758F';
+                ctx.beginPath();
+                ctx.arc(128, 155, 11, Math.PI, 0);
+                ctx.fill();
+
+            } else {
+                // ==========================================
+                // 4. EKSPRESI NORMAL (IMUT & GEMOY)
+                // ==========================================
+                // Mata bulat hitam berkilau
+                ctx.beginPath();
+                ctx.arc(80, 104, 13, 0, Math.PI * 2);
+                ctx.arc(176, 104, 13, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Kilau putih (Sparkle kawaii)
+                ctx.fillStyle = '#FFFFFF';
+                ctx.beginPath();
+                ctx.arc(84, 99, 4.5, 0, Math.PI * 2);
+                ctx.arc(180, 99, 4.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Mulut senyum manis :)
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.arc(128, 132, 13, 0.2 * Math.PI, 0.8 * Math.PI);
+                ctx.stroke();
+            }
+        }
+
+        function spawnCharacter(playerData) {
+            if (characters[playerData.id]) return;
+
+            const group = new THREE.Group();
+
+            // Model 3D Maskot (Ryuhi, Milky, Mato, Suro, Boyo)
+            const mascotId = playerData.mascot || MASCOT_IDS[Math.floor(Math.random() * MASCOT_IDS.length)];
+            const body = createMascotModel(mascotId);
+            group.add(body);
+
+            // Dummy canvas untuk kompatibilitas setExpression
+            const faceCanvas = document.createElement('canvas');
+            faceCanvas.width = 64; faceCanvas.height = 64;
+            const faceCtx = faceCanvas.getContext('2d');
+            const faceTexture = new THREE.CanvasTexture(faceCanvas);
+
+            // Tambahkan Label Nama di Atas Kepala
+            const nameTag = createNameSprite(playerData.name);
+            group.add(nameTag);
+
+            // Tambahkan Bubble Chat Emote Tertawa di Atas Kepala
+            const laughBubble = createLaughBubbleSprite();
+            group.add(laughBubble.sprite);
+
+            // Tambahkan Bubble Chat Emote Menangis di Atas Kepala
+            const cryBubble = createCryBubbleSprite();
+            group.add(cryBubble.sprite);
+
+            // Posisi Awal Jatuh dari Langit
+            group.position.set(playerData.x, 8, playerData.z);
+            scene.add(group);
+
+            characters[playerData.id] = {
+                id: playerData.id,
+                name: playerData.name || 'Si Gemoy',
+                group,
+                body,
+                faceCtx,
+                faceTexture,
+                laughBubble,
+                bubbleScale: 0,
+                showLaughBubble: false,
+                cryBubble,
+                cryScale: 0,
+                showCryBubble: false,
+                bubbleOffsetX: 0,
+                bubbleOffsetY: 4.0,
+                fallFreezeTimer: 0,
+                expression: 'normal',
+                setExpression: function (newExp) {
+                    if (this.expression === newExp) return;
+                    this.expression = newExp;
+                    drawFaceTexture(this.faceCtx, newExp);
+                    this.faceTexture.needsUpdate = true;
+                },
+                lastHitBy: null,
+                lastHitTime: 0,
+                victoryTimer: 0,
+                vx: 0,
+                vz: 0,
+                vy: -0.15,
+                radius: 0.95,
+                spinSpeed: 0,
+                recoilTiltX: 0,
+                recoilTiltZ: 0,
+                jellyJiggle: 0,
+                hitTimer: 0,
+                isTeetering: false,
+                teeterTimer: 0,
+                edgeAngle: 0,
+                isFalling: false,
+                isBot: !!playerData.isBot,
+                kills: 0
+            };
+            updateLeaderboard();
+        }
+
+        let matchFinished = false;
+        function updateLeaderboard() {
+            const listEl = document.getElementById('leaderboard-list');
+            if (!listEl) return;
+            const sorted = Object.values(characters).sort((a, b) => (b.kills || 0) - (a.kills || 0));
+            if (sorted.length === 0) {
+                listEl.innerHTML = '<div style="text-align:center;color:#64748B;font-size:0.82rem;">Belum ada pemain...</div>';
+                return;
+            }
+            listEl.innerHTML = sorted.slice(0, 6).map((c, idx) => `
+                <div style="display:flex; justify-content:space-between; align-items:center; background:${idx === 0 && c.kills > 0 ? '#FFF3CD' : '#F1F5F9'}; padding:4px 10px; border-radius:10px;">
+                    <span style="font-weight:700;">${idx + 1}. ${c.name}</span>
+                    <span style="font-weight:800; color:#FF5E7E;">${c.kills || 0} / 3 💀</span>
+                </div>
+            `).join('');
+        }
+
+        function showMatchOver(winner) {
+            matchFinished = true;
+            const modal = document.getElementById('match-over-modal');
+            const winnerText = document.getElementById('match-winner-text');
+            if (winnerText) winnerText.innerText = `🥇 Pemenang: ${winner.name} (${winner.kills} Eliminasi!)`;
+            if (modal) modal.style.display = 'flex';
+        }
+
+        document.getElementById('btn-play-again').addEventListener('click', () => {
+            matchFinished = false;
+            Object.keys(characters).forEach(id => {
+                scene.remove(characters[id].group);
+                delete characters[id];
+            });
+            document.getElementById('player-count').innerText = 0;
+            updateLeaderboard();
+            document.getElementById('match-over-modal').style.display = 'none';
+            socket.emit('reset-match');
+        });
+
+        // =========================================================================
+        // 4. SISTEM EFEK SUARA SENADA (C-MAJOR TOY-CORE PENTATONIC AUDIO SYNTHESIZER)
+        // =========================================================================
+        const MUSICAL_PITCH = {
+            C4: 261.63, D4: 293.66, E4: 329.63, G4: 392.00, A4: 440.00,
+            C5: 523.25, D5: 587.33, E5: 659.25, G5: 783.99, A5: 880.00,
+            C6: 1046.50, D6: 1174.66, E6: 1318.51, G6: 1567.98
+        };
+
+        let audioCtx = null;
+        function getAudioContext() {
+            if (!audioCtx) {
+                const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtxClass) {
+                    audioCtx = new AudioCtxClass();
+                }
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume().catch(() => { });
+            }
+            return audioCtx;
+        }
+
+        // SFX Tertawa dari file eksternal sfx-haha.mp3
+        const hahaAudio = new Audio('sfx-haha.mp3');
+        hahaAudio.preload = 'auto';
+
+        // SFX Menangis dari file eksternal sfx-cry.mp3
+        const cryAudio = new Audio('sfx-cry.mp3');
+        cryAudio.preload = 'auto';
+
+        // Indikator & Pembuka Kunci Audio Otomatis (Mengatasi Autoplay Policy Browser)
+        let isAudioUnlocked = false;
+        let isSoundMuted = false;
+        let soundFadeTimeout = null;
+
+        function updateSoundButtonUI() {
+            const soundBtn = document.getElementById('btn-sound-toggle');
+            if (!soundBtn) return;
+
+            if (soundFadeTimeout) {
+                clearTimeout(soundFadeTimeout);
+                soundFadeTimeout = null;
+            }
+
+            if (!isAudioUnlocked) {
+                soundBtn.classList.remove('active', 'muted');
+                soundBtn.innerHTML = '🔊 Aktifkan Suara Layar';
+                soundBtn.title = 'Klik untuk mengaktifkan semua efek suara';
+                soundBtn.style.opacity = '1';
+                return;
+            }
+
+            if (isSoundMuted) {
+                soundBtn.classList.remove('active');
+                soundBtn.classList.add('muted');
+                soundBtn.innerHTML = '🔇 Suara Nonaktif';
+                soundBtn.title = 'Klik untuk mengaktifkan suara';
+                soundBtn.style.opacity = '0.75';
+            } else {
+                soundBtn.classList.remove('muted');
+                soundBtn.classList.add('active');
+                soundBtn.innerHTML = '🔊 Suara Aktif';
+                soundBtn.title = 'Klik untuk menonaktifkan suara';
+                soundBtn.style.opacity = '1';
+                soundFadeTimeout = setTimeout(() => {
+                    if (isAudioUnlocked && !isSoundMuted) {
+                        soundBtn.style.opacity = '0.35';
+                    }
+                }, 4000);
+            }
+        }
+
+        function unlockAudio(playChime = false) {
+            const ctx = getAudioContext();
+            if (ctx && ctx.state === 'suspended') {
+                ctx.resume().catch(() => { });
+            }
+            if (ctx) {
+                try {
+                    const buf = ctx.createBuffer(1, 1, 22050);
+                    const src = ctx.createBufferSource();
+                    src.buffer = buf;
+                    src.connect(ctx.destination);
+                    src.start(0);
+                } catch (e) { }
+            }
+            try {
+                hahaAudio.play().then(() => { hahaAudio.pause(); hahaAudio.currentTime = 0; }).catch(() => { });
+                cryAudio.play().then(() => { cryAudio.pause(); cryAudio.currentTime = 0; }).catch(() => { });
+            } catch (e) { }
+
+            isAudioUnlocked = true;
+            updateSoundButtonUI();
+
+            if (playChime && !isSoundMuted) {
+                playSound('respawn');
+            }
+        }
+
+        ['click', 'pointerdown', 'touchstart', 'keydown'].forEach(evt => {
+            window.addEventListener(evt, (e) => {
+                if (e.target && e.target.closest && e.target.closest('#btn-sound-toggle')) return;
+                if (!isAudioUnlocked) unlockAudio(false);
+            }, { passive: true, once: true });
+        });
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const soundToggleBtn = document.getElementById('btn-sound-toggle');
+            if (soundToggleBtn) {
+                soundToggleBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (!isAudioUnlocked) {
+                        isSoundMuted = false;
+                        unlockAudio(true);
+                    } else {
+                        isSoundMuted = !isSoundMuted;
+                        if (isSoundMuted) {
+                            hahaAudio.pause();
+                            hahaAudio.currentTime = 0;
+                            cryAudio.pause();
+                            cryAudio.currentTime = 0;
+                        } else {
+                            unlockAudio(true);
+                        }
+                        updateSoundButtonUI();
+                    }
+                });
+                soundToggleBtn.addEventListener('mouseenter', () => {
+                    soundToggleBtn.style.opacity = '1';
+                });
+                soundToggleBtn.addEventListener('mouseleave', () => {
+                    if (isAudioUnlocked && !isSoundMuted) soundToggleBtn.style.opacity = '0.35';
+                    else if (isSoundMuted) soundToggleBtn.style.opacity = '0.75';
+                });
+            }
+        });
+
+        // -------------------------------------------------------------------------
+        // SFX SENADA: TANGGA NADA PENTATONIK C-MAYOR (C - D - E - G - A)
+        // -------------------------------------------------------------------------
+        function playSynthLaugh(ctx) {
+            if (!ctx) return;
+            try {
+                const now = ctx.currentTime;
+                // Melodi tertawa riang kartun: G5 -> E5 -> G5 -> C6 (Ha-ha-ha-haa!)
+                const laughNotes = [MUSICAL_PITCH.G5, MUSICAL_PITCH.E5, MUSICAL_PITCH.G5, MUSICAL_PITCH.C6];
+                laughNotes.forEach((freq, idx) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+                    gain.gain.setValueAtTime(0.24, now + idx * 0.08);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.075);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(now + idx * 0.08);
+                    osc.stop(now + idx * 0.08 + 0.075);
+                });
+            } catch (e) { }
+        }
+
+        function playSynthCry(ctx) {
+            if (!ctx) return;
+            try {
+                const now = ctx.currentTime;
+                // Tangis kartun lucu meluncur: E5 -> D5 -> C5 dengan vibrato halus
+                const cryNotes = [MUSICAL_PITCH.E5, MUSICAL_PITCH.D5, MUSICAL_PITCH.C5];
+                cryNotes.forEach((freq, idx) => {
+                    const osc = ctx.createOscillator();
+                    const vib = ctx.createOscillator();
+                    const vibGain = ctx.createGain();
+                    const gain = ctx.createGain();
+
+                    vib.frequency.setValueAtTime(6.0, now + idx * 0.16);
+                    vibGain.gain.setValueAtTime(14, now + idx * 0.16);
+                    vib.connect(osc.frequency);
+
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+                    osc.frequency.exponentialRampToValueAtTime(freq * 0.88, now + idx * 0.16 + 0.14);
+
+                    gain.gain.setValueAtTime(0.20, now + idx * 0.16);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.15);
+
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+
+                    vib.start(now + idx * 0.16);
+                    osc.start(now + idx * 0.16);
+                    vib.stop(now + idx * 0.16 + 0.15);
+                    osc.stop(now + idx * 0.16 + 0.15);
+                });
+            } catch (e) { }
+        }
+
+        function playSound(type) {
+            if (isSoundMuted) return;
+            const ctx = getAudioContext();
+
+            if (type === 'laugh') {
+                try {
+                    hahaAudio.currentTime = 0;
+                    hahaAudio.volume = 0.95;
+                    const p = hahaAudio.play();
+                    if (p !== undefined) {
+                        p.catch(() => playSynthLaugh(ctx));
+                    }
+                } catch (e) {
+                    playSynthLaugh(ctx);
+                }
+                return;
+            } else if (type === 'cry') {
+                try {
+                    cryAudio.currentTime = 0;
+                    cryAudio.volume = 0.95;
+                    const p = cryAudio.play();
+                    if (p !== undefined) {
+                        p.catch(() => playSynthCry(ctx));
+                    }
+                } catch (e) {
+                    playSynthCry(ctx);
+                }
+                return;
+            }
+
+            if (!ctx) return;
+            if (ctx.state === 'suspended') {
+                ctx.resume().catch(() => { });
+            }
+
+            try {
+                const now = ctx.currentTime;
+
+                if (type === 'bounce') {
+                    // 1. BOUNCE: Pantulan jeli empuk & ceria (G4 meluncur cepat ke C5)
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(MUSICAL_PITCH.G4, now);
+                    osc.frequency.exponentialRampToValueAtTime(MUSICAL_PITCH.C5, now + 0.08);
+
+                    gain.gain.setValueAtTime(0.26, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.15);
+
+                } else if (type === 'dance') {
+                    // 2. DANCE: Melodi trill putaran balerina gemoy (C5 -> E5 -> G5 -> C6)
+                    const danceNotes = [MUSICAL_PITCH.C5, MUSICAL_PITCH.E5, MUSICAL_PITCH.G5, MUSICAL_PITCH.C6];
+                    danceNotes.forEach((freq, idx) => {
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, now + idx * 0.05);
+                        gain.gain.setValueAtTime(0.18, now + idx * 0.05);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.05 + 0.07);
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start(now + idx * 0.05);
+                        osc.stop(now + idx * 0.05 + 0.07);
+                    });
+
+                } else if (type === 'color') {
+                    // 3. COLOR: Gelembung pop pelangi berdentang (E5 meluncur ke A5 & overtone C6)
+                    const osc1 = ctx.createOscillator();
+                    const osc2 = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc1.type = 'sine';
+                    osc2.type = 'triangle';
+                    osc1.frequency.setValueAtTime(MUSICAL_PITCH.E5, now);
+                    osc1.frequency.exponentialRampToValueAtTime(MUSICAL_PITCH.A5, now + 0.06);
+                    osc2.frequency.setValueAtTime(MUSICAL_PITCH.C6, now);
+
+                    gain.gain.setValueAtTime(0.20, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+                    osc1.connect(gain);
+                    osc2.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc1.start(now);
+                    osc2.start(now);
+                    osc1.stop(now + 0.14);
+                    osc2.stop(now + 0.14);
+
+                } else if (type === 'slip') {
+                    // 4. SLIP: Siulan meluncur panik kartun tapi tetap di nada (E5 -> G5 -> A5 -> G5)
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(MUSICAL_PITCH.E5, now);
+                    osc.frequency.linearRampToValueAtTime(MUSICAL_PITCH.A5, now + 0.09);
+                    osc.frequency.linearRampToValueAtTime(MUSICAL_PITCH.G5, now + 0.20);
+
+                    gain.gain.setValueAtTime(0.22, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.22);
+
+                } else if (type === 'dizzy_fall' || type === 'fall') {
+                    // 5. DIZZY FALL: Meluncur turun pentatonik halus (G5 -> E5 -> D5 -> C5 -> G4)
+                    const fallNotes = [MUSICAL_PITCH.G5, MUSICAL_PITCH.E5, MUSICAL_PITCH.D5, MUSICAL_PITCH.C5, MUSICAL_PITCH.G4];
+                    fallNotes.forEach((freq, idx) => {
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+                        gain.gain.setValueAtTime(0.18 - idx * 0.025, now + idx * 0.08);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.10);
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start(now + idx * 0.08);
+                        osc.stop(now + idx * 0.08 + 0.10);
+                    });
+
+                } else if (type === 'respawn') {
+                    // 6. RESPAWN: Lonceng kristal arpeggio ceria (C5 -> E5 -> G5 -> C6)
+                    const chimeNotes = [MUSICAL_PITCH.C5, MUSICAL_PITCH.E5, MUSICAL_PITCH.G5, MUSICAL_PITCH.C6];
+                    chimeNotes.forEach((freq, idx) => {
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, now + idx * 0.065);
+                        gain.gain.setValueAtTime(0.22, now + idx * 0.065);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.065 + 0.26);
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start(now + idx * 0.065);
+                        osc.stop(now + idx * 0.065 + 0.26);
+                    });
+
+                } else if (type === 'victory') {
+                    // 7. VICTORY: Fanfare C-Major megah (G4 -> C5 -> E5 -> G5 -> akor C6+E6)
+                    const fanNotes = [MUSICAL_PITCH.G4, MUSICAL_PITCH.C5, MUSICAL_PITCH.E5, MUSICAL_PITCH.G5];
+                    fanNotes.forEach((freq, idx) => {
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(freq, now + idx * 0.07);
+                        gain.gain.setValueAtTime(0.24, now + idx * 0.07);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.18);
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start(now + idx * 0.07);
+                        osc.stop(now + idx * 0.07 + 0.18);
+                    });
+
+                    // Akor dentangan penutup kemenangan yang senada
+                    const chordTime = now + 0.28;
+                    [MUSICAL_PITCH.C6, MUSICAL_PITCH.E6, MUSICAL_PITCH.G5].forEach(freq => {
+                        const chordOsc = ctx.createOscillator();
+                        const chordGain = ctx.createGain();
+                        chordOsc.type = 'sine';
+                        chordOsc.frequency.setValueAtTime(freq, chordTime);
+                        chordGain.gain.setValueAtTime(0.16, chordTime);
+                        chordGain.gain.exponentialRampToValueAtTime(0.001, chordTime + 0.45);
+                        chordOsc.connect(chordGain);
+                        chordGain.connect(ctx.destination);
+                        chordOsc.start(chordTime);
+                        chordOsc.stop(chordTime + 0.45);
+                    });
+
+                } else if (type === 'tap') {
+                    // 8. TAP: Ketukan kayu lembut di G4
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(MUSICAL_PITCH.G4, now);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.05);
+                }
+            } catch (e) { }
+        }
+
+        // Sistem Partikel Bintang Benturan
+        const particles = [];
+        const particleGeo = new THREE.SphereGeometry(0.12, 8, 8);
+        const starColors = [0xFFE66D, 0xFF6B9D, 0x4ECDC4, 0xFFFFFF];
+
+        function createImpactEffect(x, y, z) {
+            playSound('bounce');
+            for (let i = 0; i < 7; i++) {
+                const mat = new THREE.MeshBasicMaterial({
+                    color: starColors[Math.floor(Math.random() * starColors.length)]
+                });
+                const mesh = new THREE.Mesh(particleGeo, mat);
+                mesh.position.set(x, y, z);
+                scene.add(mesh);
+
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 0.08 + Math.random() * 0.14;
+                particles.push({
+                    mesh,
+                    vx: Math.cos(angle) * speed,
+                    vy: 0.08 + Math.random() * 0.1,
+                    vz: Math.sin(angle) * speed,
+                    life: 1.0
+                });
+            }
+        }
+
+        // Efek Cipratan Keringat Panik Kartun Saat Tergelincir ke Jurang 💦
+        const sweatGeo = new THREE.SphereGeometry(0.13, 8, 8);
+        const sweatMat = new THREE.MeshBasicMaterial({ color: 0x38BDF8 });
+        function createPanicSweatEffect(x, y, z) {
+            for (let i = 0; i < 6; i++) {
+                const mesh = new THREE.Mesh(sweatGeo, sweatMat);
+                mesh.position.set(x + (Math.random() - 0.5) * 0.4, y + 1.2, z + (Math.random() - 0.5) * 0.4);
+                scene.add(mesh);
+                const side = i % 2 === 0 ? 1 : -1;
+                const speed = 0.08 + Math.random() * 0.1;
+                particles.push({
+                    mesh,
+                    vx: side * speed,
+                    vy: 0.16 + Math.random() * 0.08,
+                    vz: (Math.random() - 0.5) * 0.06,
+                    life: 0.85
+                });
+            }
+        }
+
+        // Efek Debu Gesekan di Tanah saat Karakter Terdorong Meluncur
+        const skidGeo = new THREE.SphereGeometry(0.12, 6, 6);
+        const skidMat = new THREE.MeshBasicMaterial({ color: 0xFFFFFF });
+        function createSkidPuff(x, y, z) {
+            for (let i = 0; i < 4; i++) {
+                const mesh = new THREE.Mesh(skidGeo, skidMat);
+                mesh.position.set(x + (Math.random() - 0.5) * 0.4, y, z + (Math.random() - 0.5) * 0.4);
+                scene.add(mesh);
+                particles.push({
+                    mesh,
+                    vx: (Math.random() - 0.5) * 0.06,
+                    vy: 0.04 + Math.random() * 0.04,
+                    vz: (Math.random() - 0.5) * 0.06,
+                    life: 0.5
+                });
+            }
+        }
+
+        // Tampilkan Notifikasi Respawn / Jatuh
+        let toastTimeout;
+        function showToast(msg) {
+            const toast = document.getElementById('game-toast');
+            if (!toast) return;
+            toast.innerText = msg;
+            toast.classList.add('show');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.remove('show');
+            }, 2200);
+        }
+
+        // Efek Konfeti Bintang Kemenangan Saat Menjatuhkan Lawan
+        function createVictoryConfetti(x, y, z) {
+            for (let i = 0; i < 18; i++) {
+                const mat = new THREE.MeshBasicMaterial({
+                    color: starColors[Math.floor(Math.random() * starColors.length)]
+                });
+                const mesh = new THREE.Mesh(particleGeo, mat);
+                mesh.position.set(x, y, z);
+                scene.add(mesh);
+
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 0.12 + Math.random() * 0.16;
+                particles.push({
+                    mesh,
+                    vx: Math.cos(angle) * speed,
+                    vy: 0.16 + Math.random() * 0.18,
+                    vz: Math.sin(angle) * speed,
+                    life: 1.2
+                });
+            }
+        }
+
+        // Fungsi Respawn Karakter Saat Jatuh dari Pulau
+        function respawnCharacter(char) {
+            const angle = Math.random() * Math.PI * 2;
+            const r = 1 + Math.random() * 4;
+            const rx = Math.cos(angle) * r;
+            const rz = Math.sin(angle) * r;
+
+            char.group.position.set(rx, 10, rz);
+            char.vx = 0;
+            char.vz = 0;
+            char.vy = -0.16; // Turun dari langit
+            char.isFalling = false;
+            char.isTeetering = false;
+            char.teeterTimer = 0;
+            char.edgeAngle = 0;
+            char.showLaughBubble = false;
+            char.bubbleScale = 0;
+            if (char.laughBubble) char.laughBubble.sprite.visible = false;
+            char.showCryBubble = false;
+            char.cryScale = 0;
+            if (char.cryBubble) char.cryBubble.sprite.visible = false;
+            char.bubbleOffsetX = 0;
+            char.bubbleOffsetY = 4.0;
+            char.fallFreezeTimer = 0;
+            char.recoilTiltX = 0;
+            char.recoilTiltZ = 0;
+            char.jellyJiggle = 0;
+            char.hitTimer = 0;
+            char.group.rotation.set(0, 0, 0);
+            char.body.scale.set(0.65, 1.5, 0.65);
+            char.setExpression('normal'); // Mata X hilang, kembali normal imut!
+
+            playSound('respawn');
+            createImpactEffect(rx, 1.5, rz);
+            showToast(`✨ ${char.name} Meluncur Kembali ke Pulau!`);
+        }
+
+        // =========================================================================
+        // 5. SINKRONISASI SOCKET.IO (DARI HP KE LAYAR 3D)
+        // =========================================================================
+        socket.on('server-info', (info) => {
+            const controllerUrl = info.controllerUrl || `http://${info.ip}:${info.port}/controller.html`;
+            const joinUrlEl = document.getElementById('join-url');
+            if (joinUrlEl) joinUrlEl.innerText = controllerUrl;
+
+            // Tampilkan QR Code lokal offline (data URL base64) atau fallback online
+            const qrImgEl = document.getElementById('qr-img');
+            if (qrImgEl) {
+                if (info.qrDataUrl) {
+                    qrImgEl.src = info.qrDataUrl;
+                } else {
+                    qrImgEl.src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(controllerUrl)}`;
+                }
+            }
+
+            if (info.players) {
+                Object.values(info.players).forEach(spawnCharacter);
+                const countEl = document.getElementById('player-count');
+                if (countEl) countEl.innerText = Object.keys(info.players).length;
+            }
+        });
+
+        socket.on('player-joined', (player) => {
+            spawnCharacter(player);
+            playSound('respawn'); // Suara ting-ting ceria menyambut pemain baru di pulau!
+        });
+
+        socket.on('player-left', (id) => {
+            if (characters[id]) {
+                scene.remove(characters[id].group);
+                delete characters[id];
+            }
+        });
+
+        socket.on('update-count', (count) => {
+            document.getElementById('player-count').innerText = count;
+        });
+
+        socket.on('trigger-action', (data) => {
+            const char = characters[data.id];
+            if (!char) return;
+
+            // Buka audio jika browser mengizinkan aktivasi otomatis
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume().catch(() => { });
+            }
+
+            const currentSurfaceY = getIslandSurfaceY(char.group.position.x, char.group.position.z);
+            const isGrounded = !char.isFalling && !char.isTeetering && (char.group.position.y <= currentSurfaceY + 0.35);
+
+            if (data.type === 'jump') {
+                if (isGrounded) {
+                    char.vy = 0.38; // Lontarkan ke atas
+                    char.body.scale.set(0.72, 1.45, 0.72); // Stretch
+                    playSound('bounce');
+                }
+            } else if (data.type === 'dance') {
+                char.spinSpeed = 0.48; // Berputar kencang jadi tornado tabrakan
+                if (isGrounded) {
+                    char.vy = 0.22;
+                }
+                playSound('dance');
+            } else if (data.type === 'color') {
+                if (char.body.material) char.body.material.color.set(data.color);
+                char.body.scale.set(1.4, 0.65, 1.4);
+                playSound('color'); // Suara pop kenyal saat ganti warna
+            } else if (data.type === 'move') {
+                if (!char.isFalling && !char.isTeetering) {
+                    const pushSpeed = 0.48;
+                    char.vx += data.dx * pushSpeed;
+                    char.vz += data.dz * pushSpeed;
+                    if (char.group.position.y <= currentSurfaceY + 0.15) {
+                        char.vy = 0.16; // lompatan ceria saat berjalan
+                    }
+                    // Hadapkan arah badan sesuai arah gerak
+                    char.group.rotation.y = Math.atan2(data.dx, data.dz);
+                }
+            }
+        });
+
+        // Tombol Tambah Bot Lucu (Supaya layar langsung ramai dan saling dorong)
+        const botNames = ['BobaGemoy', 'Cimol3D', 'MochiPink', 'PuddingLucu', 'DonatGula', 'JeliNgebut', 'ChikiBall'];
+        const botColors = ['#FF6B9D', '#FFE66D', '#4ECDC4', '#A855F7', '#FF9F1C', '#2EC4B6'];
+        document.getElementById('btn-spawn-bot').addEventListener('click', () => {
+            if (Object.keys(characters).length >= 8) {
+                showToast('⚠️ Maksimal 8 pemain/bot di pulau!');
+                return;
+            }
+            const id = 'bot-' + Date.now();
+            const mascotId = MASCOT_IDS[Math.floor(Math.random() * MASCOT_IDS.length)];
+            const meta = MASCOT_META[mascotId];
+            spawnCharacter({
+                id,
+                name: meta.name,
+                mascot: mascotId,
+                color: meta.color,
+                x: (Math.random() - 0.5) * 8,
+                z: (Math.random() - 0.5) * 8,
+                isBot: true
+            });
+            document.getElementById('player-count').innerText = Object.keys(characters).length;
+        });
+
+        // 1. Tombol Reset Semua Bot
+        document.getElementById('btn-reset-bots').addEventListener('click', () => {
+            let removedCount = 0;
+            Object.keys(characters).forEach(id => {
+                if (characters[id].isBot || id.startsWith('bot-')) {
+                    scene.remove(characters[id].group);
+                    delete characters[id];
+                    removedCount++;
+                }
+            });
+            document.getElementById('player-count').innerText = Object.keys(characters).length;
+            if (removedCount > 0) {
+                showToast(`🧹 ${removedCount} Bot berhasil direset!`);
+                playSound('bounce');
+            } else {
+                showToast('ℹ️ Tidak ada bot di pulau');
+            }
+        });
+
+        // 2. Tombol Hapus Semua Karakter (Reset Total)
+        document.getElementById('btn-reset-all').addEventListener('click', () => {
+            const total = Object.keys(characters).length;
+            Object.keys(characters).forEach(id => {
+                scene.remove(characters[id].group);
+                delete characters[id];
+            });
+            document.getElementById('player-count').innerText = 0;
+            socket.emit('reset-all-players');
+            showToast(`💥 Pulau bersih! (${total} karakter direset)`);
+            playSound('bounce');
+        });
+
+        // Tombol Credit di Ujung Kiri Bawah
+        const btnCredit = document.getElementById('btn-credit');
+        const creditPopup = document.getElementById('credit-popup');
+        const creditCloseBtn = document.getElementById('credit-close-btn');
+
+        if (btnCredit && creditPopup) {
+            btnCredit.addEventListener('click', (e) => {
+                e.stopPropagation();
+                creditPopup.classList.toggle('show');
+                if (creditPopup.classList.contains('show')) {
+                    playSound('color');
+                }
+            });
+
+            if (creditCloseBtn) {
+                creditCloseBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    creditPopup.classList.remove('show');
+                });
+            }
+
+            // Klik di luar popup untuk menutup
+            document.addEventListener('click', (e) => {
+                if (!creditPopup.contains(e.target) && e.target !== btnCredit) {
+                    creditPopup.classList.remove('show');
+                }
+            });
+        }
+
+        socket.on('all-players-cleared', () => {
+            Object.keys(characters).forEach(id => {
+                scene.remove(characters[id].group);
+                delete characters[id];
+            });
+            document.getElementById('player-count').innerText = 0;
+        });
+
+        // AI Bot Autonomous (Saling kejar, tabrak, dan loncat-loncat)
+        setInterval(() => {
+            const botList = Object.values(characters).filter(c => c.isBot && !c.isFalling && !c.isTeetering);
+            botList.forEach(bot => {
+                const dist = Math.sqrt(bot.group.position.x ** 2 + bot.group.position.z ** 2);
+                let moveAngle;
+
+                if (dist > 6.2) {
+                    // Jika dekat tepi, arahkan kembali ke tengah pulau
+                    moveAngle = Math.atan2(-bot.group.position.z, -bot.group.position.x);
+                } else {
+                    // Beri dorongan acak menyeruduk
+                    moveAngle = Math.random() * Math.PI * 2;
+                }
+
+                const force = 0.38 + Math.random() * 0.28;
+                bot.vx += Math.cos(moveAngle) * force;
+                bot.vz += Math.sin(moveAngle) * force;
+                bot.group.rotation.y = moveAngle;
+
+                const botSurf = getIslandSurfaceY(bot.group.position.x, bot.group.position.z);
+                if (bot.group.position.y <= botSurf + 0.2) {
+                    bot.vy = 0.18 + Math.random() * 0.14;
+                }
+                if (Math.random() < 0.22) {
+                    bot.spinSpeed = 0.45; // Serangan tornado spin!
+                }
+            });
+        }, 1100);
+
+        // Kontrol Keyboard (WASD / Panah / Spasi) untuk testing langsung di PC
+        window.addEventListener('keydown', (e) => {
+            const list = Object.values(characters);
+            if (list.length === 0) return;
+            const myChar = list.find(c => !c.isBot) || list[0];
+            if (!myChar || myChar.isFalling) return;
+
+            const mySurf = getIslandSurfaceY(myChar.group.position.x, myChar.group.position.z);
+            const pwr = 0.52;
+            if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+                myChar.vz -= pwr;
+                if (myChar.group.position.y <= mySurf + 0.18) myChar.vy = 0.16;
+                myChar.group.rotation.y = Math.PI;
+            } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+                myChar.vz += pwr;
+                if (myChar.group.position.y <= mySurf + 0.18) myChar.vy = 0.16;
+                myChar.group.rotation.y = 0;
+            } else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+                myChar.vx -= pwr;
+                if (myChar.group.position.y <= mySurf + 0.18) myChar.vy = 0.16;
+                myChar.group.rotation.y = -Math.PI / 2;
+            } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+                myChar.vx += pwr;
+                if (myChar.group.position.y <= mySurf + 0.18) myChar.vy = 0.16;
+                myChar.group.rotation.y = Math.PI / 2;
+            } else if (e.key === ' ' || e.key === 'Spacebar') {
+                if (myChar.group.position.y <= mySurf + 0.35) {
+                    myChar.vy = 0.38;
+                    myChar.body.scale.set(0.7, 1.45, 0.7);
+                    playSound('bounce');
+                }
+            }
+        });
+
+        // =========================================================================
+        // 6. EFEK GYRO / PARALLAX INTERAKTIF SAAT MOUSE DI-HOVER
+        // =========================================================================
+        let mouseX = 0;
+        let mouseY = 0;
+        let targetTiltX = 0;
+        let targetTiltZ = 0;
+        let currentTiltX = 0;
+        let currentTiltZ = 0;
+
+        window.addEventListener('mousemove', (e) => {
+            // Normalisasi posisi kursor -1 s/d 1 dari tengah layar
+            mouseX = (e.clientX / window.innerWidth) * 2 - 1;
+            mouseY = (e.clientY / window.innerHeight) * 2 - 1;
+
+            // Target kemiringan gyro pulau (derajat halus dan stabil)
+            targetTiltX = mouseY * 0.10;   // Kemiringan depan / belakang
+            targetTiltZ = -mouseX * 0.10;  // Kemiringan kiri / kanan
+        });
+
+        // Sensor gyroscope fisik untuk tablet/smartphone
+        window.addEventListener('deviceorientation', (e) => {
+            if (e.beta !== null && e.gamma !== null) {
+                targetTiltX = (e.beta - 45) * 0.003;
+                targetTiltZ = -e.gamma * 0.003;
+            }
+        });
+
+        // =========================================================================
+        // 7. ANIMASI FISIKA JELI, TABRAKAN, JATUH & RENDER LOOP
+        // =========================================================================
+        const clock = new THREE.Clock();
+        const ISLAND_RADIUS = 12.25;
+
+        // Pohon sebagai rintangan tabrakan
+        const trees = [
+            { x: -7.8, z: -4.8, r: 1.15, isPuffyOak: true },  // Pohon Rimbun Puffy Oak dari tree_4.jpg
+            { x: 8.2, z: -4.2, r: 1.0, isCypress: true },   // Pohon Cypress Ramping dari tree_3.jpeg
+            { x: -6.0, z: 6.6, r: 1.15, isPine: true },       // Pohon Pinus Kayu Nordic dari Tree_1.jpeg
+            { x: 6.6, z: 6.0, r: 1.15, isBulbous: true }      // Pohon Awan/Bulbous dari tree_2.jpeg
+        ];
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const t = clock.getElapsedTime();
+
+            // Transisi kemiringan gyro secara mulus (Lerp Easing)
+            currentTiltX += (targetTiltX - currentTiltX) * 0.05;
+            currentTiltZ += (targetTiltZ - currentTiltZ) * 0.05;
+
+            // Terapkan kemiringan gyro & sedikit pergeseran pada pulau
+            islandGroup.rotation.x = currentTiltX;
+            islandGroup.rotation.z = currentTiltZ;
+            islandGroup.position.x = mouseX * 0.45;
+            islandGroup.position.z = mouseY * 0.45;
+            islandGroup.position.y = Math.sin(t * 1.5) * 0.25;
+
+            // Parallax dinamis pada kamera 3D
+            camera.position.x = mouseX * 2.2;
+            camera.position.y = 16 - mouseY * 1.6;
+            camera.lookAt(0, -2.2, 0);
+
+            // Animasi Dinamis Pohon-Pohon Kayu Nordic & Stylized (Tree 1, Tree 2, Tree 3, Tree 4)
+            // 1. Pohon Pinus (Tree_1.jpeg)
+            if (pineTreeObj) {
+                if (pineTreeWobble > 0.002) {
+                    pineTreeWobble *= 0.90;
+                    pineTreeObj.rotation.z = Math.sin(t * 22) * pineTreeWobble * 0.12;
+                    pineTreeObj.rotation.x = Math.cos(t * 22) * pineTreeWobble * 0.10;
+                } else {
+                    pineTreeObj.rotation.z = Math.sin(t * 1.5) * 0.012;
+                    pineTreeObj.rotation.x = Math.cos(t * 1.2) * 0.008;
+                }
+            }
+            // 2. Pohon Awan/Bulbous (tree_2.jpeg)
+            if (bulbousTreeObj) {
+                if (bulbousTreeWobble > 0.002) {
+                    bulbousTreeWobble *= 0.90;
+                    bulbousTreeObj.rotation.z = Math.sin(t * 20) * bulbousTreeWobble * 0.12;
+                    bulbousTreeObj.rotation.x = Math.cos(t * 20) * bulbousTreeWobble * 0.10;
+                } else {
+                    bulbousTreeObj.rotation.z = Math.sin(t * 1.6 + 1.0) * 0.011;
+                    bulbousTreeObj.rotation.x = Math.cos(t * 1.3 + 0.5) * 0.008;
+                }
+            }
+            // 3. Pohon Cypress Ramping (tree_3.jpeg)
+            if (cypressTreeObj) {
+                if (cypressTreeWobble > 0.002) {
+                    cypressTreeWobble *= 0.90;
+                    cypressTreeObj.rotation.z = Math.sin(t * 24) * cypressTreeWobble * 0.14;
+                    cypressTreeObj.rotation.x = Math.cos(t * 24) * cypressTreeWobble * 0.11;
+                } else {
+                    cypressTreeObj.rotation.z = Math.sin(t * 1.4 + 2.0) * 0.014;
+                    cypressTreeObj.rotation.x = Math.cos(t * 1.1 + 1.5) * 0.009;
+                }
+            }
+            // 4. Pohon Rimbun Puffy Oak (tree_4.jpg)
+            if (puffyOakTreeObj) {
+                if (puffyOakTreeWobble > 0.002) {
+                    puffyOakTreeWobble *= 0.90;
+                    puffyOakTreeObj.rotation.z = Math.sin(t * 19) * puffyOakTreeWobble * 0.11;
+                    puffyOakTreeObj.rotation.x = Math.cos(t * 19) * puffyOakTreeWobble * 0.09;
+                } else {
+                    puffyOakTreeObj.rotation.z = Math.sin(t * 1.35 + 3.14) * 0.011;
+                    puffyOakTreeObj.rotation.x = Math.cos(t * 1.15 + 2.0) * 0.008;
+                }
+            }
+
+            // -----------------------------------------------------------------
+            // DYNAMIC LIVING SHADOW: Posisi Sumber Cahaya Mengikuti Gyro Mouse
+            // Bayangan pohon & karakter memanjang, memendek, dan bergeser sudutnya
+            // -----------------------------------------------------------------
+            const targetLightX = 16 + mouseX * 8.5;
+            const targetLightY = 26 - mouseY * 6.0;
+            const targetLightZ = 12 + mouseY * 7.5;
+            dirLight.position.x += (targetLightX - dirLight.position.x) * 0.055;
+            dirLight.position.y += (targetLightY - dirLight.position.y) * 0.055;
+            dirLight.position.z += (targetLightZ - dirLight.position.z) * 0.055;
+            dirLight.target.position.set(islandGroup.position.x * 0.5, islandGroup.position.y, islandGroup.position.z * 0.5);
+
+            const charList = Object.values(characters);
+
+            // -----------------------------------------------------------------
+            // A. COLLISION DETECTION & RESOLUTION ANTAR POP (SALING TABRAK & DORONG)
+            // -----------------------------------------------------------------
+            for (let i = 0; i < charList.length; i++) {
+                for (let j = i + 1; j < charList.length; j++) {
+                    const c1 = charList[i];
+                    const c2 = charList[j];
+
+                    // Abaikan jika salah satunya sudah terjatuh ke jurang atau sedang tergelincir di tepi tebing
+                    if (c1.isFalling || c2.isFalling || c1.isTeetering || c2.isTeetering) continue;
+
+                    const dx = c2.group.position.x - c1.group.position.x;
+                    const dz = c2.group.position.z - c1.group.position.z;
+                    const dist = Math.sqrt(dx * dx + dz * dz);
+                    const minDist = c1.radius + c2.radius; // ~1.9
+
+                    if (dist < minDist && dist > 0.001) {
+                        const overlap = minDist - dist;
+                        const nx = dx / dist;
+                        const nz = dz / dist;
+
+                        // Pisahkan kedua karakter agar tidak saling menembus
+                        c1.group.position.x -= nx * (overlap * 0.52);
+                        c1.group.position.z -= nz * (overlap * 0.52);
+                        c2.group.position.x += nx * (overlap * 0.52);
+                        c2.group.position.z += nz * (overlap * 0.52);
+
+                        // Kekuatan lemparan tabrakan (Knockback)
+                        // Karakter yang sedang berputar (dance) memberi knockback dahsyat!
+                        const spinBoost = (c1.spinSpeed > 0.08 || c2.spinSpeed > 0.08) ? 0.45 : 0.18;
+                        const baseForce = 0.35 + spinBoost;
+
+                        // Berikan dorongan kecepatan saling tolak (Bouncing knockback)
+                        c1.vx -= nx * baseForce;
+                        c1.vz -= nz * baseForce;
+                        c2.vx += nx * baseForce;
+                        c2.vz += nz * baseForce;
+
+                        // Lompat mantul ke atas sedikit
+                        const c1Surf = getIslandSurfaceY(c1.group.position.x, c1.group.position.z);
+                        const c2Surf = getIslandSurfaceY(c2.group.position.x, c2.group.position.z);
+                        if (c1.group.position.y <= c1Surf + 0.25) c1.vy = 0.20;
+                        if (c2.group.position.y <= c2Surf + 0.25) c2.vy = 0.20;
+
+                        // 1. RECOIL STUMBLE TILT: Tubuh condong/miring ke belakang melawan arah dorongan
+                        c1.recoilTiltX = -nz * Math.min(0.65, baseForce * 1.3);
+                        c1.recoilTiltZ = nx * Math.min(0.65, baseForce * 1.3);
+                        c2.recoilTiltX = nz * Math.min(0.65, baseForce * 1.3);
+                        c2.recoilTiltZ = -nx * Math.min(0.65, baseForce * 1.3);
+
+                        // 2. JELLY JIGGLE: Efek gelombang kenyal membal (Bouncy jelly oscillation)
+                        c1.jellyJiggle = Math.min(1.0, baseForce * 1.8);
+                        c2.jellyJiggle = Math.min(1.0, baseForce * 1.8);
+
+                        // 3. SKID PUFFS: Partikel debu/rumput licin di bawah kaki saat terdorong meluncur
+                        createSkidPuff(c1.group.position.x, 0.25, c1.group.position.z);
+                        createSkidPuff(c2.group.position.x, 0.25, c2.group.position.z);
+
+                        // 4. EKSPRESI KAGET / STARTLED SESAAT: Mata X kaget saat terbentur keras
+                        if (baseForce > 0.36) {
+                            if (c1.victoryTimer <= 0 && !c1.isFalling) {
+                                c1.hitTimer = 18;
+                                c1.setExpression('knocked_out');
+                            }
+                            if (c2.victoryTimer <= 0 && !c2.isFalling) {
+                                c2.hitTimer = 18;
+                                c2.setExpression('knocked_out');
+                            }
+                        }
+
+                        // Efek partikel bintang & suara benturan
+                        const midX = (c1.group.position.x + c2.group.position.x) / 2;
+                        const midY = (c1.group.position.y + c2.group.position.y) / 2 + 0.9;
+                        const midZ = (c1.group.position.z + c2.group.position.z) / 2;
+                        createImpactEffect(midX, midY, midZ);
+
+                        // Catat riwayat tabrakan untuk mendeteksi siapa yang menjatuhkan lawan
+                        c1.lastHitBy = c2.id;
+                        c1.lastHitTime = Date.now();
+                        c2.lastHitBy = c1.id;
+                        c2.lastHitTime = Date.now();
+                    }
+                }
+            }
+
+            // -----------------------------------------------------------------
+            // B. COLLISION DENGAN POHON
+            // -----------------------------------------------------------------
+            trees.forEach(tr => {
+                charList.forEach(c => {
+                    if (c.isFalling || c.isTeetering) return;
+                    const tdx = c.group.position.x - tr.x;
+                    const tdz = c.group.position.z - tr.z;
+                    const tdist = Math.sqrt(tdx * tdx + tdz * tdz);
+                    const minT = c.radius + tr.r;
+                    if (tdist < minT && tdist > 0.001) {
+                        const toverlap = minT - tdist;
+                        const tnx = tdx / tdist;
+                        const tnz = tdz / tdist;
+                        c.group.position.x += tnx * toverlap;
+                        c.group.position.z += tnz * toverlap;
+                        c.vx += tnx * 0.32;
+                        c.vz += tnz * 0.32;
+                        c.recoilTiltX = tnz * 0.45;
+                        c.recoilTiltZ = -tnx * 0.45;
+                        c.jellyJiggle = 0.8;
+                        createSkidPuff(c.group.position.x, 0.25, c.group.position.z);
+                        createImpactEffect(c.group.position.x, 0.9, c.group.position.z);
+                        if (tr.isPine) {
+                            pineTreeWobble = 0.35;
+                        }
+                        if (tr.isBulbous) {
+                            bulbousTreeWobble = 0.35;
+                        }
+                        if (tr.isCypress) {
+                            cypressTreeWobble = 0.35;
+                        }
+                        if (tr.isPuffyOak) {
+                            puffyOakTreeWobble = 0.35;
+                        }
+                    }
+                });
+            });
+
+            // -----------------------------------------------------------------
+            // C. PERGERAKAN, JURANG PULAU, SELEBRASI & RESPAWN
+            // -----------------------------------------------------------------
+            charList.forEach((char) => {
+                // Terapkan kecepatan horizontal jika tidak sedang teetering di bibir jurang
+                if (!char.isTeetering && !char.isFalling) {
+                    char.group.position.x += char.vx;
+                    char.group.position.z += char.vz;
+
+                    // Gesekan tanah lembut (Damping)
+                    char.vx *= 0.86;
+                    char.vz *= 0.86;
+                }
+
+                // Jarak karakter dari pusat pulau
+                const distFromCenter = Math.sqrt(
+                    char.group.position.x * char.group.position.x +
+                    char.group.position.z * char.group.position.z
+                );
+
+                // DETEKSI MOMEN SESAAT SEBELUM KELUAR PULAU (PRE-FALL EDGE SLIP & TEETER):
+                if (!char.isFalling && !char.isTeetering) {
+                    const movingOutward = (char.vx * char.group.position.x + char.vz * char.group.position.z) > 0;
+                    if (distFromCenter >= ISLAND_RADIUS - 0.28 && (movingOutward || distFromCenter >= ISLAND_RADIUS)) {
+                        char.isTeetering = true;
+                        char.teeterTimer = 26; // Durasi animasi tergelincir halus di bibir tebing (~0.43 detik)
+                        char.edgeAngle = Math.atan2(char.group.position.z, char.group.position.x);
+                        char.setExpression('panic_teeter'); // Ekspresi mata terbelalak kaget & mulut O!
+                        playSound('slip'); // Suara kartun tergelincir
+                        char.vx = 0;
+                        char.vz = 0;
+                        char.recoilTiltX = 0;
+                        char.recoilTiltZ = 0;
+                        char.jellyJiggle = 0;
+                    }
+                }
+
+                if (char.isTeetering) {
+                    // =================================================================
+                    // TAHAP 1: ANIMASI SESAAT SEBELUM KELUAR DARI ISLAND (EDGE TEETER / SLIP)
+                    // =================================================================
+                    char.teeterTimer--;
+
+                    const progress = 1 - (char.teeterTimer / 26); // 0 sampai 1 mulus
+                    const outAngle = char.edgeAngle !== undefined ? char.edgeAngle : Math.atan2(char.group.position.z, char.group.position.x);
+
+                    // 1. Kaki meluncur halus ke arah bibir tebing (Smooth slide outward, bukan getaran patah-patah)
+                    const edgeDist = (ISLAND_RADIUS - 0.15) + progress * 0.35;
+                    char.group.position.x = Math.cos(outAngle) * edgeDist;
+                    char.group.position.z = Math.sin(outAngle) * edgeDist;
+
+                    // Ketinggian permukaan tebing pulau
+                    const surfaceY = getIslandSurfaceY(char.group.position.x, char.group.position.z);
+                    char.group.position.y = surfaceY;
+                    char.vy = 0;
+
+                    // 2. Kemiringan badan condong ke jurang yang mulus & stabil (Tanpa getaran shaky)
+                    const nx = Math.cos(outAngle);
+                    const nz = Math.sin(outAngle);
+
+                    // Condong perlahan ke jurang (kurva ease-in yang halus)
+                    const forwardLean = 0.28 + Math.pow(progress, 1.35) * 0.52;
+                    // Goyangan penyeimbang yang sangat lembut dan tenang (1 kali siklus lambat, bukan tremor)
+                    const gentleSway = Math.sin(progress * Math.PI * 2) * 0.05;
+                    const totalTilt = forwardLean + gentleSway;
+
+                    char.group.rotation.x = nz * totalTilt;
+                    char.group.rotation.z = -nx * totalTilt;
+                    char.group.rotation.y = (char.group.rotation.y || 0) * 0.85; // Hadap ke arah kamera agar wajah kaget terlihat jelas
+
+                    // 3. Jeli melar halus (Smooth non-shaky squash & stretch)
+                    const stretchY = 1.0 + Math.sin(progress * Math.PI) * 0.14;
+                    const squashXZ = 1.0 - Math.sin(progress * Math.PI) * 0.07;
+                    char.body.scale.set(squashXZ, stretchY, squashXZ);
+
+                    // 4. Efek debu gesekan kaki di tepi tebing (3 kali semprotan bersih, tidak menumpuk)
+                    if (char.teeterTimer === 22 || char.teeterTimer === 13 || char.teeterTimer === 4) {
+                        createSkidPuff(char.group.position.x, surfaceY + 0.1, char.group.position.z);
+                    }
+                    if (char.teeterTimer === 24) {
+                        createPanicSweatEffect(char.group.position.x, surfaceY + 0.9, char.group.position.z);
+                    }
+
+                    // 5. KESEIMBANGAN HILANG TOTAL -> DILANJUTKAN DENGAN TERJATUH KE JURANG!
+                    if (char.teeterTimer <= 0) {
+                        char.isTeetering = false;
+                        char.isFalling = true;
+                        char.fallFreezeTimer = 25; // jeda kartun singkat ~0.4 detik
+                        char.setExpression('knocked_out'); // MATANYA JADI X LUCU!
+
+                        // Geser karakter keluar pulau melayang bebas di jurang
+                        const pushOutTarget = ISLAND_RADIUS + 2.5;
+                        char.group.position.x = Math.cos(outAngle) * pushOutTarget;
+                        char.group.position.z = Math.sin(outAngle) * pushOutTarget;
+
+                        char.vx = 0;
+                        char.vz = 0;
+                        char.vy = 0; // Hentikan di udara
+                        char.freezeStartY = surfaceY; // Catat titik awal melayang
+
+                        // Efek Cipratan Keringat Panik Kartun 💦
+                        createPanicSweatEffect(char.group.position.x, char.group.position.y, char.group.position.z);
+
+                        // Bentuk awal jeli: melar ke bawah seperti tetesan air menggantung (teardrop)
+                        char.body.scale.set(0.85, 1.25, 0.85);
+
+                        // Munculkan bubble chat menangis (Clash Royale King Cry)
+                        char.showCryBubble = true;
+                        char.cryScale = 0.2;
+                        char.cryBubble.sprite.visible = true;
+                        char.cryBubble.refresh();
+
+                        // Mainkan SFX Cry dari file sfx-cry.mp3
+                        playSound('cry');
+
+                        // Cek siapa yang menjatuhkan lawan
+                        let killer = null;
+                        if (char.lastHitBy && characters[char.lastHitBy] && (Date.now() - char.lastHitTime < 5000)) {
+                            killer = characters[char.lastHitBy];
+                        }
+
+                        if (killer && killer.id !== char.id) {
+                            // PEMENANG (MENJATUHKAN LAWAN):
+                            killer.kills = (killer.kills || 0) + 1;
+                            updateLeaderboard();
+                            if (!matchFinished && killer.kills >= 3) {
+                                showMatchOver(killer);
+                            }
+                            killer.victoryTimer = 160; // durasi selebrasi
+                            killer.vy = 0.38; // lompatan gembira pertama
+                            killer.spinSpeed = 0; // Hilangkan gerakan memutar saat berekspresi
+                            killer.group.rotation.set(0, 0, 0); // Menghadap lurus ke depan (kamera)
+                            createVictoryConfetti(killer.group.position.x, killer.group.position.y + 1.2, killer.group.position.z);
+
+                            // Posisikan bubble chat tepat di tengah pas di karakter
+                            char.bubbleOffsetX = 0;
+                            char.bubbleOffsetY = 4.0;
+                            if (char.cryBubble && char.cryBubble.sprite) {
+                                char.cryBubble.sprite.renderOrder = 9;
+                            }
+
+                            // Pemenang (yang menjatuhkan): bubble tepat di tengah pas di karakter
+                            killer.bubbleOffsetX = 0;
+                            killer.bubbleOffsetY = 4.0;
+                            if (killer.laughBubble && killer.laughBubble.sprite) {
+                                killer.laughBubble.sprite.renderOrder = 10;
+                            }
+
+                            // Tampilkan emote tertawa menang & emote menangis
+                            killer.setExpression('victory_laugh');
+                            killer.showLaughBubble = true;
+                            killer.bubbleScale = 0.2;
+                            killer.laughBubble.sprite.visible = true;
+                            killer.laughBubble.refresh();
+                            playSound('laugh'); // SFX Tertawa sfx-haha.mp3!
+                            playSound('victory'); // Fanfare kemenangan C-Major senada!
+                            showToast(`😆 ${killer.name} Tertawa Menjatuhkan ${char.name}!`);
+                        } else {
+                            char.bubbleOffsetX = 0;
+                            char.bubbleOffsetY = 4.0;
+                            showToast(`😭 ${char.name} Menangis Tergelincir dari Pulau!`);
+                        }
+                    }
+
+                } else if (char.isFalling) {
+                    // =================================================================
+                    // TAHAP 2: TERJATUH KE JURANG
+                    // =================================================================
+                    // FASE 1: TAHAN DI UDARA (EFEK KARTUN LUCU WILE E. COYOTE / DANGLING PENDULUM)
+                    if (char.fallFreezeTimer > 0) {
+                        char.fallFreezeTimer--;
+                        char.vy = 0;
+
+                        // Efek Lucu 1: Goyangan pendulum kartun yang tenang & halus (tidak shaky)
+                        char.group.rotation.z = Math.sin(t * 3.5) * 0.12;
+
+                        // Efek Lucu 2: Melayang naik-turun lembut tanpa bobot
+                        if (char.freezeStartY !== undefined) {
+                            char.group.position.y = char.freezeStartY + Math.sin(t * 4.0) * 0.08;
+                        }
+
+                        // Efek Lucu 3: Jeli melar ke bawah lembut (squash & stretch teardrop)
+                        char.body.scale.set(
+                            0.88 - Math.sin(t * 3.5) * 0.04,
+                            1.22 + Math.sin(t * 3.5) * 0.06,
+                            0.88 - Math.sin(t * 3.5) * 0.04
+                        );
+
+                        // Bubble Chat Menangis ikut melayang stabil
+                        char.cryScale += (2.1 - char.cryScale) * 0.28;
+                        char.cryBubble.sprite.scale.set(char.cryScale, char.cryScale, 1);
+                        const cryBaseX = char.bubbleOffsetX !== undefined ? char.bubbleOffsetX : 0;
+                        const cryBaseY = char.bubbleOffsetY !== undefined ? char.bubbleOffsetY : 4.0;
+                        char.cryBubble.sprite.position.set(cryBaseX, cryBaseY, 0);
+
+                        // Saat detik-detik terakhir freeze (momen "Gulp!" sesaat sebelum jatuh)
+                        if (char.fallFreezeTimer === 1) {
+                            playSound('dizzy_fall'); // Suara kartun turun!
+                            char.body.scale.set(0.65, 1.55, 0.65); // Melar panjang sesaat sebelum terjun!
+                            char.vy = -0.22;
+                        }
+
+                    } else {
+                        // FASE 2: MELUNCUR JATUH KE JURANG BAWAH (JELLY FLAPPING & PARACHUTE LEAF SWAY)
+                        // Gravitasi bertambah secara akselerasi kartun yang lebih realistis
+                        char.vy = Math.max(char.vy - 0.022, -0.62);
+                        char.group.position.y += char.vy;
+
+                        // Efek Lucu 4: Goyangan daun gugur saat meluncur yang tenang & mulus
+                        char.group.rotation.z = Math.sin(t * 4.2) * 0.14;
+
+                        // Efek Lucu 5: Jeli kenyal bergelombang lembut tertiup angin
+                        const windWobble = Math.sin(t * 6) * 0.08;
+                        char.body.scale.set(
+                            1.0 + windWobble,
+                            1.25 - windWobble * 0.8,
+                            1.0 + windWobble
+                        );
+
+                        // Bubble chat menangis tetap ikut jatuh bersama karakter
+                        if (char.showCryBubble) {
+                            char.cryBubble.sprite.scale.set(char.cryScale, char.cryScale, 1);
+                            const cryBaseX = char.bubbleOffsetX !== undefined ? char.bubbleOffsetX : 0;
+                            const cryBaseY = char.bubbleOffsetY !== undefined ? char.bubbleOffsetY : 4.0;
+                            char.cryBubble.sprite.position.set(cryBaseX, cryBaseY, 0);
+                        }
+
+                        // Jika sudah jatuh jauh ke jurang bawah langit (y < -18) -> RESPAWN!
+                        if (char.group.position.y < -18) {
+                            respawnCharacter(char);
+                        }
+                    }
+                } else {
+                    // Karakter berada di atas daratan pulau
+                    char.isFalling = false;
+                    char.group.position.y += char.vy;
+
+                    // Hitung ketinggian permukaan rumput dengan kemiringan gyro & floating pulau
+                    const surfaceY = getIslandSurfaceY(char.group.position.x, char.group.position.z);
+
+                    if (char.group.position.y > surfaceY) {
+                        char.vy -= 0.016; // Gravitasi normal di atas pulau
+                    } else {
+                        // Mendarat di permukaan rumput
+                        if (char.vy < -0.1) {
+                            char.body.scale.set(1.35, 0.65, 1.35); // Gepeng mantul saat mendarat
+                            playSound('bounce');
+                        }
+                        char.group.position.y = surfaceY;
+                        char.vy = 0;
+                        if (char.victoryTimer <= 0) {
+                            char.group.rotation.x = 0;
+                            char.group.rotation.z = 0;
+                        }
+                    }
+
+                    // Sedikit dorongan meluncur sesuai kemiringan gyro pulau
+                    char.vx -= Math.sin(islandGroup.rotation.z) * 0.04;
+                    char.vz -= Math.sin(islandGroup.rotation.x) * 0.04;
+
+                    // Selebrasi Kemenangan (Melompat-lompat gembira TANPA gerakan memutar)
+                    if (char.victoryTimer > 0) {
+                        char.victoryTimer--;
+                        char.spinSpeed = 0; // Hilangkan putaran saat selebrasi
+                        char.group.rotation.set(0, 0, 0); // Selalu menghadap ke depan/kamera agar senyum terlihat jelas
+
+                        // Melompat ceria berulang kali
+                        if (char.group.position.y <= surfaceY + 0.05 && char.victoryTimer > 25) {
+                            char.vy = 0.28;
+                            char.body.scale.set(0.72, 1.4, 0.72);
+                        }
+                        if (char.victoryTimer === 0) {
+                            char.setExpression('normal'); // Kembali ke wajah normal
+                            char.showLaughBubble = false;
+                            char.bubbleOffsetX = 0;
+                            char.bubbleOffsetY = 4.0;
+                        }
+                    }
+
+                    // Animasi Pop-in & Goyangan Gemoy Bubble Chat Tertawa (Posisi Terpisah Anti-Menumpuk)
+                    if (char.showLaughBubble && char.victoryTimer > 0) {
+                        char.laughBubble.sprite.visible = true;
+                        char.bubbleScale += (2.1 - char.bubbleScale) * 0.16;
+                        const wobble = 1 + Math.sin(t * 14) * 0.08;
+                        char.laughBubble.sprite.scale.set(char.bubbleScale * wobble, char.bubbleScale * (2 - wobble), 1);
+                        const laughBaseX = char.bubbleOffsetX !== undefined ? char.bubbleOffsetX : 0;
+                        const laughBaseY = char.bubbleOffsetY !== undefined ? char.bubbleOffsetY : 4.0;
+                        char.laughBubble.sprite.position.set(
+                            laughBaseX,
+                            laughBaseY + Math.sin(t * 8) * 0.15,
+                            0
+                        );
+                    } else if (char.laughBubble && char.laughBubble.sprite.visible) {
+                        char.bubbleScale *= 0.8;
+                        char.laughBubble.sprite.scale.set(char.bubbleScale, char.bubbleScale, 1);
+                        if (char.bubbleScale < 0.1) {
+                            char.laughBubble.sprite.visible = false;
+                            char.showLaughBubble = false;
+                        }
+                    }
+
+                    // Sembunyikan bubble menangis jika sudah berada di darat pulau
+                    if (!char.showCryBubble && char.cryBubble && char.cryBubble.sprite.visible) {
+                        char.cryScale *= 0.8;
+                        char.cryBubble.sprite.scale.set(char.cryScale, char.cryScale, 1);
+                        if (char.cryScale < 0.1) {
+                            char.cryBubble.sprite.visible = false;
+                        }
+                    }
+                }
+
+                // Redam kemiringan terdorong kembali tegak mulus (Spring damping)
+                char.recoilTiltX = (char.recoilTiltX || 0) * 0.86;
+                char.recoilTiltZ = (char.recoilTiltZ || 0) * 0.86;
+
+                // Update Timer Ekspresi Kaget saat Terdorong
+                if (char.hitTimer && char.hitTimer > 0) {
+                    char.hitTimer--;
+                    if (char.hitTimer === 0 && !char.isFalling && !char.isTeetering && char.victoryTimer <= 0) {
+                        char.setExpression('normal');
+                    }
+                }
+
+                // Animasi Osilasi Kelenturan Jeli saat Terdorong (Bouncy Jelly Jiggle)
+                if (char.jellyJiggle && char.jellyJiggle > 0.02) {
+                    char.jellyJiggle *= 0.88;
+                    const jiggle = Math.sin(t * 30) * char.jellyJiggle * 0.32;
+                    char.body.scale.set(
+                        1.0 + jiggle,
+                        1.0 - jiggle * 1.25,
+                        1.0 + jiggle
+                    );
+                } else if (!char.isFalling && !char.isTeetering) {
+                    char.body.scale.lerp(new THREE.Vector3(1, 1, 1), 0.14);
+                }
+
+                // Efek putaran tombol dance (Hanya berputar jika TIDAK sedang berekspresi selebrasi atau jatuh)
+                if (char.spinSpeed > 0.005 && char.victoryTimer <= 0 && !char.isFalling && !char.isTeetering && char.expression === 'normal') {
+                    char.group.rotation.y += char.spinSpeed;
+                    char.spinSpeed *= 0.94;
+                } else if (!char.isFalling && !char.isTeetering && char.victoryTimer <= 0) {
+                    // Miringkan badan sesuai hentakan dorongan + sedikit goyangan ceria idle
+                    char.group.rotation.x = char.recoilTiltX || 0;
+                    char.group.rotation.z = (char.recoilTiltZ || 0) + Math.sin(t * 4 + char.group.position.x) * 0.04;
+                }
+            });
+
+            // -----------------------------------------------------------------
+            // D. UPDATE PARTIKEL BINTANG BENTURAN
+            // -----------------------------------------------------------------
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.mesh.position.x += p.vx;
+                p.mesh.position.y += p.vy;
+                p.mesh.position.z += p.vz;
+                p.vy -= 0.006;
+                p.life -= 0.035;
+                p.mesh.scale.setScalar(Math.max(0.01, p.life));
+                if (p.life <= 0) {
+                    scene.remove(p.mesh);
+                    particles.splice(i, 1);
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+
+</html>
