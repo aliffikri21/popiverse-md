@@ -356,11 +356,11 @@
 
         <div class="dpad">
             <div></div>
-            <button class="pad-btn" onclick="move(0, -1.5)">⬆️</button>
+            <button class="pad-btn" onpointerdown="move(0, -1.5)">⬆️</button>
             <div></div>
-            <button class="pad-btn" onclick="move(-1.5, 0)">⬅️</button>
-            <button class="pad-btn" onclick="move(0, 1.5)">⬇️</button>
-            <button class="pad-btn" onclick="move(1.5, 0)">➡️</button>
+            <button class="pad-btn" onpointerdown="move(-1.5, 0)">⬅️</button>
+            <button class="pad-btn" onpointerdown="move(0, 1.5)">⬇️</button>
+            <button class="pad-btn" onpointerdown="move(1.5, 0)">➡️</button>
         </div>
 
         <button class="big-btn btn-mint" id="btn-jump">🦘 LOMPAT TINGGI!</button>
@@ -382,7 +382,7 @@
     </div>
 
     <script>
-        const socket = io();
+        const socket = io({ transports: ['websocket'] });
         let selectedColor = '#FF6B9D';
         let selectedShape = 'sphere';
 

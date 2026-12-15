@@ -492,7 +492,7 @@
     </div>
 
     <script>
-        const socket = io();
+        const socket = io({ transports: ['websocket'] });
         const characters = {}; // Menyimpan objek 3D tiap pemain
 
         // =========================================================================
