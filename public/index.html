@@ -2397,14 +2397,17 @@
         // 5. SINKRONISASI SOCKET.IO (DARI HP KE LAYAR 3D)
         // =========================================================================
         socket.on('server-info', (info) => {
-            const controllerUrl = info.controllerUrl || `http://${info.ip}:${info.port}/controller.html`;
+            const isPublicHost = window.location.hostname !== 'localhost' && !window.location.hostname.startsWith('127.') && !/^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[0-1])\./.test(window.location.hostname);
+            const controllerUrl = isPublicHost
+                ? `${window.location.origin}/controller.html`
+                : (info.controllerUrl || `http://${info.ip}:${info.port}/controller.html`);
             const joinUrlEl = document.getElementById('join-url');
             if (joinUrlEl) joinUrlEl.innerText = controllerUrl;
 
-            // Tampilkan QR Code lokal offline (data URL base64) atau fallback online
+            // Tampilkan QR Code sesuai URL publik (Railway) atau lokal offline
             const qrImgEl = document.getElementById('qr-img');
             if (qrImgEl) {
-                if (info.qrDataUrl) {
+                if (!isPublicHost && info.qrDataUrl) {
                     qrImgEl.src = info.qrDataUrl;
                 } else {
                     qrImgEl.src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(controllerUrl)}`;
